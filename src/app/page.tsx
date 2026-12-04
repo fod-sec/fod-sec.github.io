@@ -1053,7 +1053,7 @@ export default function Home() {
       {mapOpen && selectedProgram?.venue && <ModalFrame title={selectedProgram.venue} eyebrow="EVENT LOCATION" onClose={() => setMapOpen(false)} className="map-modal"><div className="map-modal-frame"><iframe title={`Map showing ${selectedProgram.venue}`} src={VENUE_MAP_EMBED_URL} loading="eager" referrerPolicy="no-referrer-when-downgrade" allowFullScreen /></div><div className="map-modal-details"><a className="button button-primary" href={VENUE_DIRECTIONS_URL} target="_blank" rel="noopener noreferrer">Get Direction <ArrowRight size={16} /></a></div></ModalFrame>}
       {attendanceSheetOpen && role === "admin" && selectedProgram && <AttendanceSheetView program={selectedProgram} attendees={selectedProgramAttendees} onClose={() => setAttendanceSheetOpen(false)} />}
       {actualAttendanceSheetOpen && role === "admin" && selectedProgram && <AttendanceSheetView program={selectedProgram} attendees={[]} dailyAttendance={dailyAttendance.filter((entry) => entry.programId === selectedProgramId)} kind="actual" onClose={() => setActualAttendanceSheetOpen(false)} />}
-      {absenteesOpen && role === "admin" && selectedProgram && <AbsenteesModal program={selectedProgram} attendees={selectedProgramAttendees} dailyAttendance={dailyAttendance.filter((entry) => entry.programId === selectedProgramId)} onClose={() => setAbsenteesOpen(false)} />}
+      {absenteesOpen && role === "admin" && selectedProgram && <AbsenteesModal program={selectedProgram} confirmedAttendees={uniqueSelectedSummaries} attendeeDetails={selectedProgramAttendees} dailyAttendance={dailyAttendance.filter((entry) => entry.programId === selectedProgramId)} onClose={() => setAbsenteesOpen(false)} />}
       {attendanceOpen && selectedProgram && <AttendanceModal mode="confirm" program={selectedProgram} busy={attendeeSending} existingAttendees={existingAttendanceResponses} onClose={() => !attendeeSending && setAttendanceOpen(false)} onSubmit={submitAttendance} onDecline={submitAttendanceDecline} />}
       {cantAttendOpen && selectedProgram && <AttendanceModal mode="decline" program={selectedProgram} busy={attendeeSending} existingAttendees={existingAttendanceResponses} onClose={() => !attendeeSending && setCantAttendOpen(false)} onSubmit={submitAttendance} onDecline={submitAttendanceDecline} />}
       {dailyAttendanceOpen && selectedProgram && <DailyAttendanceModal program={selectedProgram} busy={dailyAttendanceSending} onClose={() => !dailyAttendanceSending && setDailyAttendanceOpen(false)} onSubmit={submitDailyAttendance} />}
@@ -1470,30 +1470,44 @@ function DailyAttendancePanel({ program, records, onViewAbsentees }: { program: 
   return <section className="daily-attendance-panel clay-card"><div className="table-heading"><div><span className="eyebrow">DAILY CHECK-INS</span><h2>{program?.title ?? "Choose a program"}</h2></div><button type="button" className="daily-absentees-button" onClick={onViewAbsentees} disabled={!program}>Absentees</button></div><div>{records.length} check-in{records.length === 1 ? "" : "s"}</div></section>;
 }
 
-function AbsenteesModal({ program, attendees, dailyAttendance, onClose }: { program: ProgramRecord; attendees: AttendeeRecord[]; dailyAttendance: DailyAttendanceRecord[]; onClose: () => void }) {
+function AbsenteesModal({ program, confirmedAttendees, attendeeDetails, dailyAttendance, onClose }: { program: ProgramRecord; confirmedAttendees: AttendeeSummary[]; attendeeDetails: AttendeeRecord[]; dailyAttendance: DailyAttendanceRecord[]; onClose: () => void }) {
   const days = attendanceDays(program); const [selectedDate, setSelectedDate] = useState(days[0] ?? "");
+  const activeDate = days.includes(selectedDate) ? selectedDate : days[0] ?? "";
   const checked = new Set(dailyAttendance
-    .filter((entry) => recordAttendanceDate(entry) === selectedDate)
+    .filter((entry) => recordAttendanceDate(entry) === activeDate)
     .map((entry) => attendeeNameKey(entry.firstName, entry.lastName))
     .filter(Boolean));
-  const absent = uniqueAttendeeRecords(attendees)
-    .filter((entry) => !checked.has(attendeeNameKey(entry.firstName, entry.lastName)))
-    .sort((a, b) => a.office.localeCompare(b.office, undefined, { sensitivity: "base", numeric: true }) || displayName(a).localeCompare(displayName(b), undefined, { sensitivity: "base" }));
+  const people = confirmedAttendees.map((summary) => {
+    const identity = summaryNameIdentity(summary);
+    const attendee = attendeeDetails.find((entry) => entry.id === summary.id || (identity !== null
+      && attendeeNameIdentitiesMatch(identity, { firstName: entry.firstName, lastName: entry.lastName })));
+    const nameKey = identity ? attendeeNameKey(identity.firstName, identity.lastName) : "";
+    return {
+      id: summary.id,
+      name: attendee ? displayName(attendee) : summary.name,
+      office: attendee?.office.trim() || summary.office?.trim() || "Office not listed",
+      checkedIn: Boolean(nameKey && checked.has(nameKey)),
+    };
+  });
+  const checkedInCount = people.filter((person) => person.checkedIn).length;
+  const absent = people.filter((person) => activeDate !== "" && !person.checkedIn)
+    .sort((a, b) => a.office.localeCompare(b.office, undefined, { sensitivity: "base", numeric: true }) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
   return <ModalFrame title="Absentees" eyebrow="ATTENDANCE RECONCILIATION" onClose={onClose} className="absentees-modal">
     <div className="absentees-content">
       <div className="absentees-controls">
         <Field label="Attendance date">
-          <select value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)}>
+          <select value={activeDate} onChange={(event) => setSelectedDate(event.target.value)} disabled={!days.length}>
             {days.map((date) => <option key={date} value={date}>{dateLabel(date)}</option>)}
+            {!days.length && <option value="">No event dates available</option>}
           </select>
         </Field>
-        <div className="absentees-summary" aria-live="polite"><strong>{absent.length}</strong><span>absentees for this date</span></div>
+        <div className="absentees-summary" aria-live="polite"><strong>{absent.length}</strong><span>absent of {confirmedAttendees.length} confirmed · {checkedInCount} checked in</span></div>
       </div>
-      {absent.length ? <div className="absentees-table-wrap">
+      {!days.length ? <div className="absentees-empty">No program dates are available to reconcile attendance.</div> : absent.length ? <div className="absentees-table-wrap">
         <table className="absentees-table">
           <thead><tr><th scope="col">No.</th><th scope="col">Name</th><th scope="col">Office</th></tr></thead>
           <tbody>{absent.map((entry, index) => <tr key={entry.id}>
-            <td>{index + 1}</td><td>{displayName(entry)}</td><td>{entry.office}</td>
+            <td>{index + 1}</td><td>{entry.name}</td><td>{entry.office}</td>
           </tr>)}</tbody>
         </table>
       </div> : <div className="absentees-empty">Everyone has checked in for this attendance date.</div>}
