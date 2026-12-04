@@ -37,6 +37,7 @@ type AttendeeFormValues = {
   hasAllergy: "" | "Yes" | "No"; foodAllergy: string; includeInRoomAssignment: boolean;
 };
 type AttendeeNameSummary = Pick<AttendeeSummary, "name" | "firstName" | "lastName">;
+type AttendeeEditValues = Pick<AttendeeRecord, "firstName" | "middleName" | "lastName" | "suffix" | "position" | "office">;
 type AttendanceDeclineValues = Pick<AttendeeFormValues, "firstName" | "middleName" | "lastName" | "suffix">;
 type CompletedProfileChoices = {
   gender: "Male" | "Female";
@@ -50,8 +51,8 @@ const PASSCODE = "fod";
 const EXPECTED_CONFIRMATIONS = 252;
 const DUPLICATE_ATTENDANCE_ERROR = "duplicate-attendance";
 const OTHER_OFFICE_OPTION = "__other__";
-const VENUE_MAP_EMBED_URL = "https://maps.google.com/maps?q=8.97901813439178%2C125.43881061100534&z=16&t=k&output=embed";
-const VENUE_DIRECTIONS_URL = "https://www.google.com/maps/dir/?api=1&destination=8.97901813439178%2C125.43881061100534";
+const VENUE_MAP_EMBED_URL = "https://maps.google.com/maps?q=8.954097682500121%2C125.52743472449696&z=16&t=k&output=embed";
+const VENUE_DIRECTIONS_URL = "https://www.google.com/maps/dir/?api=1&destination=8.954097682500121%2C125.52743472449696";
 const ACCESS_STORAGE_KEY = "fod-secretariat-access";
 const suffixes = ["Jr.", "Sr.", "I", "II"];
 const emptyDailyAttendance: DailyAttendanceValues = {
@@ -78,12 +79,6 @@ function displayName(person: Pick<AttendeeFormValues, "firstName" | "middleName"
   return [person.firstName, person.middleName, person.lastName, person.suffix].filter(Boolean).join(" ");
 }
 
-function attendanceNameKey(person: Pick<DailyAttendanceValues, "firstName" | "middleName" | "lastName">) {
-  return [person.firstName, person.middleName, person.lastName]
-    .map((value) => value.trim().normalize("NFKC").replace(/\s+/g, " ").toLocaleLowerCase("en"))
-    .join("|");
-}
-
 function hasCompletedProfileChoices(values: Pick<AttendeeFormValues, keyof CompletedProfileChoices>): values is CompletedProfileChoices {
   return values.gender !== "" && values.lgbtqia !== "" && values.indigenous !== ""
     && values.pwd !== "" && values.soloParent !== "";
@@ -99,36 +94,27 @@ function attendeeNameKey(firstName: string, lastName: string) {
   return first && last ? JSON.stringify([first, last]) : "";
 }
 
-type AttendeeNameIdentity = { firstName: string; lastName: string; legacy: boolean };
+type AttendeeNameIdentity = { firstName: string; lastName: string };
 
 function summaryNameIdentity(summary: AttendeeNameSummary): AttendeeNameIdentity | null {
   const firstName = summary.firstName?.trim() ?? "";
   const lastName = summary.lastName?.trim() ?? "";
-  if (firstName && lastName) return { firstName, lastName, legacy: false };
+  if (firstName && lastName) return { firstName, lastName };
 
   const parts = normalizedNamePart(typeof summary.name === "string" ? summary.name : "").split(" ").filter(Boolean);
   const suffixes = new Set(["jr", "sr", "i", "ii", "iii", "iv"]);
   if (parts.length > 2 && suffixes.has(parts[parts.length - 1].replace(/\./g, ""))) parts.pop();
   if (parts.length < 2) return null;
-  return { firstName: parts[0], lastName: parts[parts.length - 1], legacy: true };
+  return { firstName: parts[0], lastName: parts[parts.length - 1] };
 }
 
 function attendeeNameIdentitiesMatch(left: AttendeeNameIdentity, right: AttendeeNameIdentity) {
-  const leftFirst = normalizedNamePart(left.firstName);
-  const rightFirst = normalizedNamePart(right.firstName);
-  const leftLast = normalizedNamePart(left.lastName);
-  const rightLast = normalizedNamePart(right.lastName);
-  if (!left.legacy && !right.legacy) return leftFirst === rightFirst && leftLast === rightLast;
-  const leftFirstWord = leftFirst.split(" ")[0];
-  const rightFirstWord = rightFirst.split(" ")[0];
-  const leftLastParts = leftLast.split(" ");
-  const rightLastParts = rightLast.split(" ");
-  return leftFirstWord === rightFirstWord
-    && leftLastParts[leftLastParts.length - 1] === rightLastParts[rightLastParts.length - 1];
+  return normalizedNamePart(left.firstName) === normalizedNamePart(right.firstName)
+    && normalizedNamePart(left.lastName) === normalizedNamePart(right.lastName);
 }
 
 function hasDuplicateAttendee(summaries: AttendeeNameSummary[], firstName: string, lastName: string) {
-  const candidate = { firstName, lastName, legacy: false };
+  const candidate = { firstName, lastName };
   return summaries.some((summary) => {
     const identity = summaryNameIdentity(summary);
     return identity !== null && attendeeNameIdentitiesMatch(candidate, identity);
@@ -239,15 +225,6 @@ function recordAttendanceDate(record: DailyAttendanceRecord) {
   return date ? manilaDateFor(date) : "";
 }
 
-function dailyAttendanceWindowMessage(program: ProgramRecord, today: string, minutes: number) {
-  if (!isCalendarDate(program.dateFrom) || !isCalendarDate(program.dateTo) || program.dateFrom > program.dateTo) return "Attendance dates not set";
-  if (!today || today < program.dateFrom) return `Check-in opens on event dates from 6:00 to 11:00 AM Manila time. Event dates: ${dateLabel(program.dateFrom)}${program.dateTo === program.dateFrom ? "" : ` – ${dateLabel(program.dateTo)}`}.`;
-  if (today > program.dateTo) return "The daily check-in period has ended.";
-  if (minutes < 6 * 60) return "Check-in opens at 6:00 AM Manila time.";
-  if (minutes >= 11 * 60) return "Check-in closed at 11:00 AM Manila time.";
-  return "Check-in is open until 11:00 AM Manila time.";
-}
-
 function formatTime(value: string) {
   if (!value) return "";
   const [hours = "0", minutes = "00"] = value.split(":");
@@ -301,6 +278,7 @@ export default function Home() {
   const [adminEmail, setAdminEmail] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [attendeeRecordBusy, setAttendeeRecordBusy] = useState(false);
   const [toast, setToast] = useState<{ text: string; kind: "success" | "error" } | null>(null);
   const [programs, setPrograms] = useState<ProgramRecord[]>([]);
   const [contests, setContests] = useState<ContestEntry[]>([]);
@@ -319,7 +297,6 @@ export default function Home() {
   const [manilaMinutes, setManilaMinutes] = useState(-1);
   const [attendanceOpen, setAttendanceOpen] = useState(false);
   const [cantAttendOpen, setCantAttendOpen] = useState(false);
-  const [declineResponsesOpen, setDeclineResponsesOpen] = useState(false);
   const [dailyAttendanceOpen, setDailyAttendanceOpen] = useState(false);
   const [dailyAttendanceSending, setDailyAttendanceSending] = useState(false);
   const [dailyAttendanceConfirmation, setDailyAttendanceConfirmation] = useState<DailyAttendanceConfirmation | null>(null);
@@ -459,11 +436,33 @@ export default function Home() {
   const day = flowDays.includes(selectedDay) ? selectedDay : flowDays[0] ?? "";
   const visibleFlow = selectedFlow.filter((entry) => !day || entry.date === day);
   const selectedSummaries = summaries.filter((entry) => entry.programId === selectedProgramId);
-  const uniqueSelectedSummaries = useMemo(() => uniqueAttendeeSummaries(selectedSummaries), [selectedSummaries]);
   const selectedDeclineSummaries = declineSummaries.filter((entry) => entry.programId === selectedProgramId);
-  const existingAttendanceResponses: AttendeeNameSummary[] = [...uniqueSelectedSummaries, ...selectedDeclineSummaries];
   const selectedAttendanceDeclines = useMemo(() => uniqueAttendeeRecords(attendanceDeclines.filter((entry) => entry.programId === selectedProgramId)), [attendanceDeclines, selectedProgramId]);
-  const selectedProgramAttendees = useMemo(() => uniqueAttendeeRecords(attendees.filter((attendee) => attendee.programId === selectedProgramId)), [attendees, selectedProgramId]);
+  const uniqueSelectedSummaries = useMemo(() => {
+    const declineRecords = [...selectedDeclineSummaries, ...selectedAttendanceDeclines];
+    const declineIds = new Set(declineRecords.map((entry) => entry.id));
+    const declineIdentities = declineRecords
+      .map(summaryNameIdentity)
+      .filter((identity): identity is AttendeeNameIdentity => identity !== null);
+    return uniqueAttendeeSummaries(selectedSummaries).filter((summary) => {
+      if (declineIds.has(summary.id)) return false;
+      const identity = summaryNameIdentity(summary);
+      return !identity || !declineIdentities.some((declined) => attendeeNameIdentitiesMatch(identity, declined));
+    });
+  }, [selectedSummaries, selectedDeclineSummaries, selectedAttendanceDeclines]);
+  const existingAttendanceResponses: AttendeeNameSummary[] = [...uniqueSelectedSummaries, ...selectedDeclineSummaries];
+  const selectedProgramAttendees = useMemo(() => {
+    const confirmedIds = new Set(uniqueSelectedSummaries.map((summary) => summary.id));
+    const confirmedIdentities = uniqueSelectedSummaries
+      .map(summaryNameIdentity)
+      .filter((identity): identity is AttendeeNameIdentity => identity !== null);
+    return uniqueAttendeeRecords(attendees.filter((attendee) => attendee.programId === selectedProgramId))
+      .filter((attendee) => {
+        if (confirmedIds.has(attendee.id)) return true;
+        const identity: AttendeeNameIdentity = { firstName: attendee.firstName, lastName: attendee.lastName };
+        return confirmedIdentities.some((confirmed) => attendeeNameIdentitiesMatch(identity, confirmed));
+      });
+  }, [attendees, selectedProgramId, uniqueSelectedSummaries]);
   const counts = useMemo(() => {
     const all = uniqueSelectedSummaries;
     const sexCount = (list: AttendeeSummary[], sex: "Male" | "Female") => list.filter((item) => item.sexAtBirth === sex).length;
@@ -833,6 +832,108 @@ export default function Home() {
     } catch (error) { notice(friendlyError(error), "error"); }
   }
 
+  async function saveConfirmedAttendee(attendee: AttendeeRecord, values: AttendeeEditValues) {
+    if (!user || role !== "admin") return false;
+    const firstName = values.firstName.trim();
+    const lastName = values.lastName.trim();
+    if (!attendeeNameKey(firstName, lastName)) {
+      notice("Enter both a first name and last name.", "error");
+      return false;
+    }
+    const currentIdentity = { firstName: attendee.firstName, lastName: attendee.lastName };
+    const otherResponses = existingAttendanceResponses.filter((response) => {
+      const identity = summaryNameIdentity(response);
+      return !identity || !attendeeNameIdentitiesMatch(identity, currentIdentity);
+    });
+    if (hasDuplicateAttendee(otherResponses, firstName, lastName)) {
+      notice("An attendee or Can’t Attend response already uses that first and last name.", "error");
+      return false;
+    }
+
+    const middleName = values.middleName.trim();
+    const suffix = values.suffix.trim();
+    const position = values.position.trim();
+    const office = values.office.trim();
+    const fullName = [firstName, middleName, lastName, suffix].filter(Boolean).join(" ");
+    setAttendeeRecordBusy(true);
+    try {
+      const batch = writeBatch(db);
+      batch.update(doc(db, "attendees", attendee.id), {
+        firstName, middleName, lastName, suffix, position, designation: position, office,
+      });
+      const summaryDocs = summaries.filter((summary) => {
+        if (summary.programId !== attendee.programId) return false;
+        if (summary.id === attendee.id) return true;
+        const identity = summaryNameIdentity(summary);
+        return identity !== null && attendeeNameIdentitiesMatch(identity, currentIdentity);
+      });
+      (summaryDocs.length ? summaryDocs : [{ id: attendee.id }]).forEach((summary) => {
+        batch.update(doc(db, "attendeeSummaries", summary.id), { name: fullName, firstName, lastName, office });
+      });
+      const previousKey = attendeeNameKey(attendee.firstName, attendee.lastName);
+      dailyAttendance.filter((record) => record.programId === attendee.programId
+        && attendeeNameKey(record.firstName, record.lastName) === previousKey)
+        .forEach((record) => batch.update(doc(db, "dailyAttendance", record.id), {
+          firstName, middleName, lastName, suffix, designation: position, office,
+        }));
+      assignments.filter((assignment) => assignment.attendeeId === attendee.id)
+        .forEach((assignment) => batch.update(doc(db, "roomAssignments", assignment.id), { attendeeName: fullName }));
+      await batch.commit();
+      notice("Confirmed attendee updated.");
+      return true;
+    } catch (error) {
+      notice(friendlyError(error), "error");
+      return false;
+    } finally { setAttendeeRecordBusy(false); }
+  }
+
+  async function deleteConfirmedAttendee(attendee: AttendeeRecord) {
+    if (!user || role !== "admin") return false;
+    const nameKey = attendeeNameKey(attendee.firstName, attendee.lastName);
+    const matchesName = (firstName: string, lastName: string) => Boolean(nameKey)
+      && attendeeNameKey(firstName, lastName) === nameKey;
+    const targetAttendees = attendees.filter((record) => record.programId === attendee.programId
+      && (record.id === attendee.id || matchesName(record.firstName, record.lastName)));
+    const targetIds = new Set(targetAttendees.map((record) => record.id));
+    const targetSummaries = summaries.filter((summary) => {
+      if (summary.programId !== attendee.programId) return false;
+      if (summary.id === attendee.id) return true;
+      const identity = summaryNameIdentity(summary);
+      return identity !== null && attendeeNameIdentitiesMatch(identity, { firstName: attendee.firstName, lastName: attendee.lastName });
+    });
+    const targetCheckIns = dailyAttendance.filter((record) => record.programId === attendee.programId
+      && matchesName(record.firstName, record.lastName));
+    const targetAssignments = assignments.filter((record) => record.programId === attendee.programId && targetIds.has(record.attendeeId));
+    const references = [
+      ...targetAttendees.map((record) => doc(db, "attendees", record.id)),
+      ...targetSummaries.map((record) => doc(db, "attendeeSummaries", record.id)),
+      ...targetCheckIns.map((record) => doc(db, "dailyAttendance", record.id)),
+      ...targetAssignments.map((record) => doc(db, "roomAssignments", record.id)),
+    ];
+    const uniqueReferences = [...new Map(references.map((reference) => [reference.path, reference])).values()];
+    const roomsToReopen = rooms.filter((room) => targetAssignments.some((assignment) => assignment.programId === room.programId
+      && assignment.building === room.building && assignment.roomNo === room.roomNo));
+
+    setAttendeeRecordBusy(true);
+    try {
+      for (let start = 0; start < uniqueReferences.length; start += 450) {
+        const batch = writeBatch(db);
+        uniqueReferences.slice(start, start + 450).forEach((reference) => batch.delete(reference));
+        await batch.commit();
+      }
+      for (let start = 0; start < roomsToReopen.length; start += 450) {
+        const batch = writeBatch(db);
+        roomsToReopen.slice(start, start + 450).forEach((room) => batch.update(doc(db, "rooms", room.id), { finalized: false }));
+        await batch.commit();
+      }
+      notice("Confirmed attendee and related records removed.");
+      return true;
+    } catch (error) {
+      notice(friendlyError(error), "error");
+      return false;
+    } finally { setAttendeeRecordBusy(false); }
+  }
+
   function goTo(nextView: View) {
     setView(nextView);
     if (nextView === "program" && !selectedProgramId && programs[0]) setSelectedProgramId(programs[0].id);
@@ -890,7 +991,7 @@ export default function Home() {
 
           {view === "home" && <>
             <ProgramChooser programs={programs} selectedId={selectedProgramId} onChange={setSelectedProgramId} attendanceFilter={attendanceFilter} onAttendanceFilterChange={setAttendanceFilter} showDeclinesFilter={role === "admin"} />
-            <StatsPanel counts={counts} summaries={uniqueSelectedSummaries} declines={selectedAttendanceDeclines} programTitle={selectedProgram?.title ?? "Select a program"} attendanceFilter={attendanceFilter} isAdmin={role === "admin"} canViewAttendanceSheet={role === "admin"} declineCount={selectedAttendanceDeclines.length} onViewDeclines={() => setDeclineResponsesOpen(true)} onApprovalChange={updateRoomAssignmentApproval} onViewConfirmationAttendanceSheet={() => setAttendanceSheetOpen(true)} onViewActualAttendanceSheet={() => setActualAttendanceSheetOpen(true)} />
+            <StatsPanel counts={counts} summaries={uniqueSelectedSummaries} confirmedAttendees={selectedProgramAttendees} declines={selectedAttendanceDeclines} programTitle={selectedProgram?.title ?? "Select a program"} attendanceFilter={attendanceFilter} isAdmin={role === "admin"} canViewAttendanceSheet={role === "admin"} attendeeMutationBusy={attendeeRecordBusy} onEditAttendee={saveConfirmedAttendee} onDeleteAttendee={deleteConfirmedAttendee} onApprovalChange={updateRoomAssignmentApproval} onViewConfirmationAttendanceSheet={() => setAttendanceSheetOpen(true)} onViewActualAttendanceSheet={() => setActualAttendanceSheetOpen(true)} />
             {role === "admin" && <DailyAttendancePanel program={selectedProgram} records={dailyAttendance.filter((entry) => entry.programId === selectedProgramId)} onViewAbsentees={() => selectedProgram && setAbsenteesOpen(true)} />}
             <section className="dashboard-lower">
               <div className="clay-card home-feature">
@@ -900,7 +1001,7 @@ export default function Home() {
             </section>
           </>}
 
-          {view === "program" && <ProgramPage onViewMap={() => setMapOpen(true)} programs={programs} program={selectedProgram} onSelect={setSelectedProgramId} selectedId={selectedProgramId} flow={visibleFlow} days={flowDays} activeDay={day} onDayChange={setSelectedDay} onConfirm={() => selectedProgram && setAttendanceOpen(true)} onDecline={() => selectedProgram && setCantAttendOpen(true)} attendanceAvailable={Boolean(selectedProgram && isDailyAttendanceOpen(selectedProgram, todayInManila, manilaMinutes))} attendanceWindow={selectedProgram ? dailyAttendanceWindowMessage(selectedProgram, todayInManila, manilaMinutes) : "Attendance dates not set"} onAttendanceHere={() => { if (selectedProgram && isDailyAttendanceOpen(selectedProgram, manilaDateToday(), manilaMinutesNow())) setDailyAttendanceOpen(true); }} />}
+          {view === "program" && <ProgramPage onViewMap={() => setMapOpen(true)} programs={programs} program={selectedProgram} onSelect={setSelectedProgramId} selectedId={selectedProgramId} flow={visibleFlow} days={flowDays} activeDay={day} onDayChange={setSelectedDay} onConfirm={() => selectedProgram && setAttendanceOpen(true)} onDecline={() => selectedProgram && setCantAttendOpen(true)} attendanceAvailable={Boolean(selectedProgram && isDailyAttendanceOpen(selectedProgram, todayInManila, manilaMinutes))} onAttendanceHere={() => { if (selectedProgram && isDailyAttendanceOpen(selectedProgram, manilaDateToday(), manilaMinutesNow())) setDailyAttendanceOpen(true); }} />}
           {view === "contest" && <ContestPage contests={programContests} programs={programs} selectedId={selectedProgramId} onSelect={setSelectedProgramId} />}
           {view === "rooms" && <RoomAssignmentPage assignments={programAssignments} programs={programs} selectedId={selectedProgramId} onSelect={setSelectedProgramId} />}
           {view === "programs" && <ProgramManagement programs={programs} onCreate={() => setProgramModal("new")} onEdit={(program) => setProgramModal(program)} onDelete={removeProgram} />}
@@ -917,7 +1018,6 @@ export default function Home() {
       {absenteesOpen && role === "admin" && selectedProgram && <AbsenteesModal program={selectedProgram} attendees={selectedProgramAttendees} dailyAttendance={dailyAttendance.filter((entry) => entry.programId === selectedProgramId)} onClose={() => setAbsenteesOpen(false)} />}
       {attendanceOpen && selectedProgram && <AttendanceModal mode="confirm" program={selectedProgram} busy={attendeeSending} existingAttendees={existingAttendanceResponses} onClose={() => !attendeeSending && setAttendanceOpen(false)} onSubmit={submitAttendance} onDecline={submitAttendanceDecline} />}
       {cantAttendOpen && selectedProgram && <AttendanceModal mode="decline" program={selectedProgram} busy={attendeeSending} existingAttendees={existingAttendanceResponses} onClose={() => !attendeeSending && setCantAttendOpen(false)} onSubmit={submitAttendance} onDecline={submitAttendanceDecline} />}
-      {declineResponsesOpen && role === "admin" && selectedProgram && <AttendanceDeclinesModal program={selectedProgram} declines={selectedAttendanceDeclines} onClose={() => setDeclineResponsesOpen(false)} />}
       {dailyAttendanceOpen && selectedProgram && <DailyAttendanceModal program={selectedProgram} busy={dailyAttendanceSending} onClose={() => !dailyAttendanceSending && setDailyAttendanceOpen(false)} onSubmit={submitDailyAttendance} />}
       {dailyAttendanceConfirmation && <DailyAttendanceConfirmationModal record={dailyAttendanceConfirmation} onClose={() => setDailyAttendanceConfirmation(null)} />}
       {programModal !== null && <ProgramModal key={programModal === "new" ? "new" : programModal.id} program={programModal === "new" ? null : programModal} busy={busy} onClose={() => setProgramModal(null)} onSave={saveProgram} />}
@@ -941,7 +1041,7 @@ function ProgramChooser({ programs, selectedId, onChange, attendanceFilter, onAt
   return <div className="program-chooser"><div className="chooser-label"><span><small>SHOWING ATTENDANCE FOR</small><strong>{programs.find((program) => program.id === selectedId)?.title ?? "No program selected"}</strong></span></div><div className="chooser-controls"><label className="select-shell"><select value={selectedId} onChange={(event) => onChange(event.target.value)} disabled={!programs.length}><option value="">Choose a program</option>{programs.map((program) => <option key={program.id} value={program.id}>{program.title}</option>)}</select><ChevronDown size={16} /></label>{onAttendanceFilterChange && <label className="select-shell"><select value={attendanceFilter ?? ""} onChange={(event) => onAttendanceFilterChange(event.target.value as AttendanceFilter)}><option value="">Please Select</option><option value="billeting">Billeting</option><option value="non-billeting">Non-billeting</option>{showDeclinesFilter && <option value="declined">Can&apos;t Attend</option>}</select><ChevronDown size={16} /></label>}</div></div>;
 }
 
-function StatsPanel({ counts, summaries, declines, programTitle, attendanceFilter = "", isAdmin, canViewAttendanceSheet, declineCount, onViewDeclines, onApprovalChange, onViewConfirmationAttendanceSheet, onViewActualAttendanceSheet }: { counts: { confirmed: { male: number; female: number; total: number }; billeted: { male: number; female: number; total: number }; noBilleting: { male: number; female: number; total: number } }; summaries: AttendeeSummary[]; declines: AttendanceDeclineRecord[]; programTitle: string; attendanceFilter?: AttendanceFilter; isAdmin: boolean; canViewAttendanceSheet: boolean; declineCount: number; onViewDeclines: () => void; onApprovalChange: (id: string, approval: "Approved" | "Disapproved") => Promise<void>; onViewConfirmationAttendanceSheet: () => void; onViewActualAttendanceSheet: () => void }) {
+function StatsPanel({ counts, summaries, confirmedAttendees, attendeeMutationBusy, onEditAttendee, onDeleteAttendee, declines, programTitle, attendanceFilter = "", isAdmin, canViewAttendanceSheet, onApprovalChange, onViewConfirmationAttendanceSheet, onViewActualAttendanceSheet }: { counts: { confirmed: { male: number; female: number; total: number }; billeted: { male: number; female: number; total: number }; noBilleting: { male: number; female: number; total: number } }; summaries: AttendeeSummary[]; confirmedAttendees: AttendeeRecord[]; attendeeMutationBusy: boolean; onEditAttendee: (attendee: AttendeeRecord, values: AttendeeEditValues) => Promise<boolean>; onDeleteAttendee: (attendee: AttendeeRecord) => Promise<boolean>; declines: AttendanceDeclineRecord[]; programTitle: string; attendanceFilter?: AttendanceFilter; isAdmin: boolean; canViewAttendanceSheet: boolean; onApprovalChange: (id: string, approval: "Approved" | "Disapproved") => Promise<void>; onViewConfirmationAttendanceSheet: () => void; onViewActualAttendanceSheet: () => void }) {
   const [peopleListBilleting, setPeopleListBilleting] = useState<"confirmed" | "Yes" | "No" | null>(null);
   const [peopleListDeclinesOpen, setPeopleListDeclinesOpen] = useState(false);
   const [savingIds, setSavingIds] = useState<Set<string>>(() => new Set());
@@ -971,23 +1071,27 @@ function StatsPanel({ counts, summaries, declines, programTitle, attendanceFilte
     finally { setSavingIds((previous) => { const next = new Set(previous); next.delete(id); return next; }); }
   }
   return <>
-    <section className="stats-section"><div className="section-heading"><div><span className="eyebrow"><span className="eyebrow-line" /> ATTENDEE SUMMARY</span><h2>Attendance overview.</h2><p>{programTitle}</p></div>{canViewAttendanceSheet && <div className="attendance-sheet-actions"><button type="button" className="attendee-view-button" onClick={onViewConfirmationAttendanceSheet} aria-haspopup="dialog">Confirmation Attendance</button><button type="button" className="attendee-view-button actual-attendance-sheet-button" onClick={onViewActualAttendanceSheet} aria-haspopup="dialog">Actual Attendance Sheet</button><button type="button" className="attendee-view-button" onClick={onViewDeclines} aria-haspopup="dialog">Can&apos;t Attend ({declineCount})</button></div>}</div><div className={"stats-grid" + (isAdmin ? " stats-grid-with-declines" : "")}>{cards.map((card) => {
+    <section className="stats-section"><div className="section-heading"><div><span className="eyebrow"><span className="eyebrow-line" /> ATTENDEE SUMMARY</span><h2>Attendance overview.</h2><p>{programTitle}</p></div>{canViewAttendanceSheet && <div className="attendance-sheet-actions"><button type="button" className="attendee-view-button" onClick={onViewConfirmationAttendanceSheet} aria-haspopup="dialog">Confirmation Attendance</button><button type="button" className="attendee-view-button actual-attendance-sheet-button" onClick={onViewActualAttendanceSheet} aria-haspopup="dialog">Actual Attendance Sheet</button></div>}</div><div className={"stats-grid" + (isAdmin ? " stats-grid-with-declines" : "")}>{cards.map((card) => {
       const isDeclineCard = card.id === "declined";
       const listFilter = card.id === "confirmed" ? "confirmed" : card.id === "billeting" ? "Yes" : "No";
       return <article key={card.label} className={"clay-card stat-card stat-" + card.color + (isDeclineCard ? " stat-declined" : "") + (card.id === activeCard ? " stat-card-mobile-active" : "")}><div className="stat-top"><span className="stat-icon">{card.icon}</span><span className="stat-label"><button type="button" className="stat-label-button" aria-haspopup="dialog" aria-label={isDeclineCard ? "View can’t attend list" : "View " + card.label.toLocaleLowerCase() + " list"} onClick={() => isDeclineCard ? setPeopleListDeclinesOpen(true) : setPeopleListBilleting(listFilter)}>{card.label}</button></span></div><div className="stat-main"><strong>{card.details.total}</strong>{card.id === "confirmed" && <span className="stat-count-total">/ {EXPECTED_CONFIRMATIONS}</span>}<span className="stat-unit">people</span></div><div className="stat-divider" />{isDeclineCard ? <div className="stat-purpose-counts"><div><span>Leave Form</span><strong>{purposeCounts.leave}</strong></div><div><span>Travel Order</span><strong>{purposeCounts.travel}</strong></div><div><span>Others</span><strong>{purposeCounts.other}</strong></div></div> : <div className="gender-counts"><div><span className="gender-label"><i className="gender-dot male-dot" />Male</span><strong>{card.details.male}</strong></div><div><span className="gender-label"><i className="gender-dot female-dot" />Female</span><strong>{card.details.female}</strong></div></div>}<p className="stat-note">{card.note}</p></article>;
     })}</div></section>
-    {peopleListBilleting && <BilletingPeopleModal billeting={peopleListBilleting} attendees={summaries} isAdmin={isAdmin} savingIds={savingIds} onApprovalChange={changeApproval} onClose={() => setPeopleListBilleting(null)} />}
+    {peopleListBilleting && <BilletingPeopleModal billeting={peopleListBilleting} attendees={summaries} confirmedAttendees={confirmedAttendees} attendeeMutationBusy={attendeeMutationBusy} onEditAttendee={onEditAttendee} onDeleteAttendee={onDeleteAttendee} isAdmin={isAdmin} savingIds={savingIds} onApprovalChange={changeApproval} onClose={() => setPeopleListBilleting(null)} />}
     {peopleListDeclinesOpen && isAdmin && <AttendanceDeclinesPeopleModal declines={declines} onClose={() => setPeopleListDeclinesOpen(false)} />}
   </>;
 }
 
-function BilletingPeopleModal({ billeting, attendees, isAdmin, savingIds, onApprovalChange, onClose }: { billeting: "confirmed" | "Yes" | "No"; attendees: AttendeeSummary[]; isAdmin: boolean; savingIds: Set<string>; onApprovalChange: (id: string, approval: "Approved" | "Disapproved") => Promise<void>; onClose: () => void }) {
+function BilletingPeopleModal({ billeting, attendees, confirmedAttendees, attendeeMutationBusy, onEditAttendee, onDeleteAttendee, isAdmin, savingIds, onApprovalChange, onClose }: { billeting: "confirmed" | "Yes" | "No"; attendees: AttendeeSummary[]; confirmedAttendees: AttendeeRecord[]; attendeeMutationBusy: boolean; onEditAttendee: (attendee: AttendeeRecord, values: AttendeeEditValues) => Promise<boolean>; onDeleteAttendee: (attendee: AttendeeRecord) => Promise<boolean>; isAdmin: boolean; savingIds: Set<string>; onApprovalChange: (id: string, approval: "Approved" | "Disapproved") => Promise<void>; onClose: () => void }) {
   const [search, setSearch] = useState("");
   const [officeFilter, setOfficeFilter] = useState("");
+  const [editTarget, setEditTarget] = useState<AttendeeRecord | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AttendeeRecord | null>(null);
   const people = useMemo(() => attendees.filter((person) => billeting === "confirmed" || person.billeting === billeting)
     .sort((a, b) => a.name.localeCompare(b.name)), [attendees, billeting]);
   const offices = useMemo(() => [...new Set(people.map((person) => person.office?.trim() || "Office not listed"))]
     .sort((a, b) => a.localeCompare(b)), [people]);
+  const masterlistOffices = useMemo(() => [...new Set(confirmedAttendees.map((person) => person.office?.trim() || "Office not listed"))]
+    .sort((a, b) => a.localeCompare(b)), [confirmedAttendees]);
   const officeCounts = useMemo(() => {
     const counts = new Map<string, number>();
     people.forEach((person) => {
@@ -1005,14 +1109,43 @@ function BilletingPeopleModal({ billeting, attendees, isAdmin, savingIds, onAppr
       return matchesOffice && matchesSearch;
     });
   }, [people, officeFilter, search]);
+  const filteredConfirmedAttendees = useMemo(() => {
+    const normalizedSearch = search.trim().toLocaleLowerCase();
+    return confirmedAttendees.filter((person) => {
+      const office = person.office?.trim() || "Office not listed";
+      const position = person.position?.trim() || person.designation?.trim() || "";
+      const matchesOffice = !officeFilter || office === officeFilter;
+      const matchesSearch = !normalizedSearch || `${displayName(person)} ${position} ${office}`.toLocaleLowerCase().includes(normalizedSearch);
+      return matchesOffice && matchesSearch;
+    }).sort((a, b) => (a.office || "Office not listed").localeCompare(b.office || "Office not listed")
+      || displayName(a).localeCompare(displayName(b)));
+  }, [confirmedAttendees, officeFilter, search]);
   const title = billeting === "confirmed" ? "Confirmed attendees" : billeting === "Yes" ? "With billeting" : "Without billeting";
 
-  return <ModalFrame title={title} eyebrow="ATTENDEE LIST" onClose={onClose} className={billeting === "confirmed" ? "billeting-people-modal confirmed-attendees-fullscreen" : "billeting-people-modal"}>
-    <div className="billeting-people-content">
+  return <>
+  <ModalFrame title={title} eyebrow="ATTENDEE LIST" onClose={onClose} closeOnEscape={!editTarget && !deleteTarget} className={billeting === "confirmed" ? "billeting-people-modal confirmed-attendees-fullscreen" : "billeting-people-modal"}>
+    <div className={`billeting-people-content${billeting === "confirmed" ? " confirmed-attendees-content" : ""}`}>
       {isAdmin && billeting === "Yes" && <p className="billeting-approval-note">Only attendees who opted in and requested billeting can be approved for automated room assignment.</p>}
       {billeting === "confirmed" ? <>
-        <div className="billeting-people-count" aria-live="polite">{people.length} confirmed {people.length === 1 ? "attendee" : "attendees"}</div>
-        {officeCounts.length ? <div className="confirmed-office-table-wrap"><table className="confirmed-office-table"><thead><tr><th scope="col">Office</th><th scope="col">No. of Confirmed Attendees</th></tr></thead><tbody>{officeCounts.map(([office, count]) => <tr key={office}><td>{office}</td><td>{count}</td></tr>)}</tbody><tfoot><tr><th scope="row">Total</th><td>{people.length}</td></tr></tfoot></table></div> : <div className="billeting-people-empty"><UsersRound size={20} /><strong>No confirmed attendees yet.</strong></div>}
+        <div className="confirmed-attendees-layout">
+          <section className="confirmed-office-panel" aria-label="Confirmed attendees by office">
+            <div className="confirmed-panel-heading"><div><h3>Confirmed attendees</h3><p>{people.length} {people.length === 1 ? "attendee" : "attendees"}</p></div>{officeFilter && <button type="button" className="masterlist-clear-filter" onClick={() => setOfficeFilter("")}>Clear office filter</button>}</div>
+            {officeCounts.length ? <div className="confirmed-office-table-wrap"><table className="confirmed-office-table"><thead><tr><th scope="col">Office</th><th scope="col">No. of Confirmed Attendees</th></tr></thead><tbody>{officeCounts.map(([office, count]) => <tr key={office}><td><button className={officeFilter === office ? "office-filter-active" : ""} type="button" onClick={() => setOfficeFilter(officeFilter === office ? "" : office)}>{office}</button></td><td>{count}</td></tr>)}</tbody><tfoot><tr><th scope="row">Total</th><td>{people.length}</td></tr></tfoot></table></div> : <div className="billeting-people-empty"><UsersRound size={20} /><strong>No confirmed attendees yet.</strong></div>}
+          </section>
+          <section className="attendee-masterlist-panel" aria-label="Confirmed attendee masterlist">
+            <div className="masterlist-heading"><div><h3>Masterlist</h3><p>{filteredConfirmedAttendees.length} of {confirmedAttendees.length} attendees</p></div></div>
+            <div className="masterlist-controls">
+              <label className="field"><span>Search masterlist</span><div className="billeting-search-wrap"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, position, or office" /></div></label>
+              <label className="field"><span>Office</span><select value={officeFilter} onChange={(event) => setOfficeFilter(event.target.value)}><option value="">All offices</option>{masterlistOffices.map((office) => <option key={office} value={office}>{office}</option>)}</select></label>
+            </div>
+            <div className="attendee-masterlist-table-wrap">
+              <table className="attendee-masterlist-table"><thead><tr><th scope="col">Name</th><th scope="col">Position</th><th scope="col">Office</th>{isAdmin && <th scope="col" className="masterlist-actions-heading">Actions</th>}</tr></thead><tbody>
+                {filteredConfirmedAttendees.map((person) => <tr key={person.id}><td>{displayName(person)}</td><td>{person.position?.trim() || person.designation?.trim() || "—"}</td><td>{person.office?.trim() || "Office not listed"}</td>{isAdmin && <td><div className="masterlist-row-actions"><button type="button" className="masterlist-icon-button" aria-label={`Edit ${displayName(person)}`} title="Edit attendee" onClick={() => setEditTarget(person)}><Edit3 size={16} /></button><button type="button" className="masterlist-icon-button masterlist-delete-button" aria-label={`Delete ${displayName(person)}`} title="Delete attendee" onClick={() => setDeleteTarget(person)}><Trash2 size={16} /></button></div></td>}</tr>)}
+                {!filteredConfirmedAttendees.length && <tr><td colSpan={isAdmin ? 4 : 3} className="masterlist-empty">{confirmedAttendees.length ? "No attendees match these filters." : "No attendee details are available."}</td></tr>}
+              </tbody></table>
+            </div>
+          </section>
+        </div>
       </> : <>
         <div className="billeting-people-controls">
           <label className="field"><span>Search people</span><div className="billeting-search-wrap"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or office" autoFocus /></div></label>
@@ -1026,6 +1159,27 @@ function BilletingPeopleModal({ billeting, attendees, isAdmin, savingIds, onAppr
         })}</ul> : <div className="billeting-people-empty"><UsersRound size={20} /><strong>{people.length ? "No people match these filters." : "No attendees in this group yet."}</strong></div>}
       </>}
     </div>
+  </ModalFrame>
+  {editTarget && <AttendeeEditModal key={editTarget.id} attendee={editTarget} busy={attendeeMutationBusy} onClose={() => !attendeeMutationBusy && setEditTarget(null)} onSave={async (values) => { const saved = await onEditAttendee(editTarget, values); if (saved) setEditTarget(null); return saved; }} />}
+  {deleteTarget && <ConfirmDialog title="Delete confirmed attendee?" copy={`Delete ${displayName(deleteTarget)} from this program? Their confirmation, actual attendance records, and room assignment will also be removed.`} confirmLabel="Delete attendee" busy={attendeeMutationBusy} className="delete-attendee-confirm" onCancel={() => !attendeeMutationBusy && setDeleteTarget(null)} onConfirm={() => { void onDeleteAttendee(deleteTarget).then((deleted) => { if (deleted) setDeleteTarget(null); }); }} />}
+  </>;
+}
+
+function AttendeeEditModal({ attendee, busy, onClose, onSave }: { attendee: AttendeeRecord; busy: boolean; onClose: () => void; onSave: (values: AttendeeEditValues) => Promise<boolean> }) {
+  const [values, setValues] = useState<AttendeeEditValues>({
+    firstName: attendee.firstName, middleName: attendee.middleName, lastName: attendee.lastName,
+    suffix: attendee.suffix, position: attendee.position || attendee.designation || "", office: attendee.office,
+  });
+  const setField = <K extends keyof AttendeeEditValues>(key: K, value: AttendeeEditValues[K]) => setValues((current) => ({ ...current, [key]: value }));
+  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); await onSave(values); }
+  return <ModalFrame title="Edit attendee" eyebrow="ATTENDEE DETAILS" onClose={onClose} className="attendee-edit-modal">
+    <form className="modal-form" onSubmit={submit}>
+      <div className="form-grid form-grid-two"><Field label="First name"><input autoComplete="given-name" value={values.firstName} onChange={(event) => setField("firstName", event.target.value)} required /></Field><Field label="Middle name" optional><input autoComplete="additional-name" value={values.middleName} onChange={(event) => setField("middleName", event.target.value)} /></Field></div>
+      <div className="form-grid form-grid-two"><Field label="Last name"><input autoComplete="family-name" value={values.lastName} onChange={(event) => setField("lastName", event.target.value)} required /></Field><Field label="Suffix" optional><select value={values.suffix} onChange={(event) => setField("suffix", event.target.value)}><option value="">None</option>{suffixes.map((suffix) => <option key={suffix} value={suffix}>{suffix}</option>)}</select></Field></div>
+      <Field label="Position"><input value={values.position} onChange={(event) => setField("position", event.target.value)} /></Field>
+      <Field label="Office"><input value={values.office} onChange={(event) => setField("office", event.target.value)} required /></Field>
+      <div className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose} disabled={busy}>Cancel</button><button type="submit" className="button button-primary" disabled={busy}>{busy ? "Saving..." : "Save changes"}<ArrowRight size={16} /></button></div>
+    </form>
   </ModalFrame>;
 }
 
@@ -1160,26 +1314,8 @@ function AttendanceSheetModal({ program, attendees, dailyAttendance = [], kind =
   return <ModalFrame title={kind === "actual" ? "Actual Attendance Sheet" : "Confirmation Attendance"} eyebrow="ATTENDANCE" onClose={onClose} className="attendance-sheet-modal"><div className="attendance-sheet-controls"><label className="field"><span>Attendance date</span><select value={activeDate} onChange={(event) => setSelectedDate(event.target.value)}>{days.map((date) => <option key={date} value={date}>{dateLabel(date)}</option>)}</select></label><button type="button" className="button button-outline" onClick={() => window.print()}><Printer size={16} /> Print</button></div><div className="attendance-sheet-preview-scroll"><article className="attendance-sheet-print"><h1>{kind === "actual" ? "ACTUAL ATTENDANCE SHEET" : "CONFIRMATION ATTENDANCE SHEET"}</h1><p>{program.title} — {activeDate ? dateLabel(activeDate) : "Date TBA"}</p><table className="attendance-sheet-table"><thead><tr><th>No.</th><th>Name</th><th>Office</th><th>Designation</th><th>Contact</th></tr></thead><tbody>{records.map((entry, index) => <tr key={entry.id}><td>{index + 1}</td><td>{attendanceSheetName(entry)}</td><td>{entry.office}</td><td>{String((entry as { designation?: string; position?: string }).designation ?? (entry as { position?: string }).position ?? "")}</td><td>{entry.contactNo}</td></tr>)}</tbody></table></article></div></ModalFrame>;
 }
 
-function AttendanceDeclinesModal({ program, declines, onClose }: { program: ProgramRecord; declines: AttendanceDeclineRecord[]; onClose: () => void }) {
-  const [search, setSearch] = useState("");
-  const people = useMemo(() => [...declines]
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .filter((entry) => !search.trim() || `${entry.name} ${entry.purpose}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())), [declines, search]);
-  return <ModalFrame title="Can’t Attend responses" eyebrow={program.title} onClose={onClose} className="attendance-declines-modal">
-    <div className="attendance-declines-content">
-      <div className="attendance-declines-toolbar">
-        <p>{declines.length} response{declines.length === 1 ? "" : "s"} for this program</p>
-        <label className="field"><span>Search responses</span><div className="billeting-search-wrap"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name or reason" /></div></label>
-      </div>
-      {people.length ? <div className="attendance-declines-list">{people.map((entry) => <article className="attendance-decline-card" key={entry.id}>
-        <div className="attendance-decline-heading"><div><strong>{entry.name}</strong></div><span className="attendance-decline-purpose">{entry.purpose}</span></div>
-      </article>)}</div> : <div className="empty-state">{declines.length ? "No responses match your search." : "No one has submitted a can't attend response for this program yet."}</div>}
-    </div>
-  </ModalFrame>;
-}
-
-function ProgramPage({ programs, program, selectedId, onSelect, flow, days, activeDay, onDayChange, onConfirm, onDecline, onViewMap, attendanceAvailable, attendanceWindow, onAttendanceHere }: { programs: ProgramRecord[]; program: ProgramRecord | null; selectedId: string; onSelect: (id: string) => void; flow: ProgramFlowItem[]; days: string[]; activeDay: string; onDayChange: (day: string) => void; onConfirm: () => void; onDecline: () => void; onViewMap: () => void; attendanceAvailable: boolean; attendanceWindow: string; onAttendanceHere: () => void }) {
-  return <section className="content-section program-page"><div className="program-toolbar"><ProgramChooser programs={programs} selectedId={selectedId} onChange={onSelect} /><div className="program-attendance-actions"><button type="button" className="button button-primary" disabled={!program} onClick={onConfirm}><CheckCircle2 size={17} /> Attendance Confirmation</button><button type="button" className="button button-outline" disabled={!program} onClick={onDecline}><CircleHelp size={17} /> Can&apos;t Attend</button></div></div>{program ? <><div className="program-hero clay-card"><span className="eyebrow">THE PROGRAM FLOW</span><h2>{program.title}</h2><p>{program.description}</p><div className="daily-attendance-action"><button type="button" className="daily-attendance-cta" disabled={!attendanceAvailable} onClick={onAttendanceHere}><Check size={16} /> Attendance Here</button><span className="daily-attendance-window" aria-live="polite">{attendanceWindow}</span></div></div>{days.length > 1 && <div className="day-tabs">{days.map((date) => <button key={date} type="button" className={date === activeDay ? "day-tab day-tab-active" : "day-tab"} onClick={() => onDayChange(date)}>{dateLabel(date, { month: "short", day: "numeric" })}</button>)}</div>}<div className="timeline">{flow.map((entry, index) => <article className="timeline-item" key={entry.id}><div className="timeline-rail"><span className="timeline-dot">{index === 0 ? <Flower2 size={13} /> : <span />}</span></div><div className="timeline-card clay-card"><div className="timeline-time">{entry.startTime ? formatTime(entry.startTime) : "Time TBA"}{entry.endTime && <> <span>–</span> {formatTime(entry.endTime)}</>}</div><div className="timeline-copy"><h3>{entry.title}</h3>{entry.description && <p>{entry.description}</p>}{entry.speaker && <span className="timeline-speaker">{entry.speaker}</span>}</div></div></article>)}</div></> : <div className="empty-state clay-card">Choose a program to view its schedule.</div>}</section>;
+function ProgramPage({ programs, program, selectedId, onSelect, flow, days, activeDay, onDayChange, onConfirm, onDecline, onViewMap, attendanceAvailable, onAttendanceHere }: { programs: ProgramRecord[]; program: ProgramRecord | null; selectedId: string; onSelect: (id: string) => void; flow: ProgramFlowItem[]; days: string[]; activeDay: string; onDayChange: (day: string) => void; onConfirm: () => void; onDecline: () => void; onViewMap: () => void; attendanceAvailable: boolean; onAttendanceHere: () => void }) {
+  return <section className="content-section program-page"><div className="program-toolbar"><ProgramChooser programs={programs} selectedId={selectedId} onChange={onSelect} /><div className="program-attendance-actions"><button type="button" className="button button-primary" disabled={!program} onClick={onConfirm}><CheckCircle2 size={17} /> Attendance Confirmation</button><button type="button" className="button button-outline" disabled={!program} onClick={onDecline}><CircleHelp size={17} /> Can&apos;t Attend</button></div></div>{program ? <><div className="program-hero clay-card"><span className="eyebrow">THE PROGRAM FLOW</span><h2>{program.title}</h2><p>{program.description}</p><div className="daily-attendance-action"><button type="button" className="daily-attendance-cta" disabled={!attendanceAvailable} onClick={onAttendanceHere}><Check size={16} /> Attendance Here</button></div></div>{days.length > 1 && <div className="day-tabs">{days.map((date) => <button key={date} type="button" className={date === activeDay ? "day-tab day-tab-active" : "day-tab"} onClick={() => onDayChange(date)}>{dateLabel(date, { month: "short", day: "numeric" })}</button>)}</div>}<div className="timeline">{flow.map((entry, index) => <article className="timeline-item" key={entry.id}><div className="timeline-rail"><span className="timeline-dot">{index === 0 ? <Flower2 size={13} /> : <span />}</span></div><div className="timeline-card clay-card"><div className="timeline-time">{entry.startTime ? formatTime(entry.startTime) : "Time TBA"}{entry.endTime && <> <span>–</span> {formatTime(entry.endTime)}</>}</div><div className="timeline-copy"><h3>{entry.title}</h3>{entry.description && <p>{entry.description}</p>}{entry.speaker && <span className="timeline-speaker">{entry.speaker}</span>}</div></div></article>)}</div></> : <div className="empty-state clay-card">Choose a program to view its schedule.</div>}</section>;
 }
 
 function DailyAttendancePanel({ program, records, onViewAbsentees }: { program: ProgramRecord | null; records: DailyAttendanceRecord[]; onViewAbsentees: () => void }) {
@@ -1188,9 +1324,33 @@ function DailyAttendancePanel({ program, records, onViewAbsentees }: { program: 
 
 function AbsenteesModal({ program, attendees, dailyAttendance, onClose }: { program: ProgramRecord; attendees: AttendeeRecord[]; dailyAttendance: DailyAttendanceRecord[]; onClose: () => void }) {
   const days = attendanceDays(program); const [selectedDate, setSelectedDate] = useState(days[0] ?? "");
-  const checked = new Set(dailyAttendance.filter((entry) => recordAttendanceDate(entry) === selectedDate).map(attendanceNameKey));
-  const absent = attendees.filter((entry) => !checked.has(attendanceNameKey(entry)));
-  return <ModalFrame title="Absentees" eyebrow="ATTENDANCE RECONCILIATION" onClose={onClose} className="absentees-modal"><div className="absentees-content"><label className="field"><span>Attendance date</span><select value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)}>{days.map((date) => <option key={date} value={date}>{dateLabel(date)}</option>)}</select></label><div className="absentees-summary"><strong>{absent.length}</strong> absentees</div><ul>{absent.map((entry) => <li key={entry.id}>{displayName(entry)} — {entry.office}</li>)}</ul></div></ModalFrame>;
+  const checked = new Set(dailyAttendance
+    .filter((entry) => recordAttendanceDate(entry) === selectedDate)
+    .map((entry) => attendeeNameKey(entry.firstName, entry.lastName))
+    .filter(Boolean));
+  const absent = uniqueAttendeeRecords(attendees)
+    .filter((entry) => !checked.has(attendeeNameKey(entry.firstName, entry.lastName)))
+    .sort((a, b) => a.office.localeCompare(b.office, undefined, { sensitivity: "base", numeric: true }) || displayName(a).localeCompare(displayName(b), undefined, { sensitivity: "base" }));
+  return <ModalFrame title="Absentees" eyebrow="ATTENDANCE RECONCILIATION" onClose={onClose} className="absentees-modal">
+    <div className="absentees-content">
+      <div className="absentees-controls">
+        <Field label="Attendance date">
+          <select value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)}>
+            {days.map((date) => <option key={date} value={date}>{dateLabel(date)}</option>)}
+          </select>
+        </Field>
+        <div className="absentees-summary" aria-live="polite"><strong>{absent.length}</strong><span>absentees for this date</span></div>
+      </div>
+      {absent.length ? <div className="absentees-table-wrap">
+        <table className="absentees-table">
+          <thead><tr><th scope="col">No.</th><th scope="col">Name</th><th scope="col">Office</th></tr></thead>
+          <tbody>{absent.map((entry, index) => <tr key={entry.id}>
+            <td>{index + 1}</td><td>{displayName(entry)}</td><td>{entry.office}</td>
+          </tr>)}</tbody>
+        </table>
+      </div> : <div className="absentees-empty">Everyone has checked in for this attendance date.</div>}
+    </div>
+  </ModalFrame>;
 }
 
 function DailyAttendanceModal({ program, busy, onClose, onSubmit }: { program: ProgramRecord; busy: boolean; onClose: () => void; onSubmit: (values: DailyAttendanceValues) => Promise<void> }) {
@@ -1337,9 +1497,9 @@ function RoomManagement({ programs, program, rooms, assignments, attendees, unas
   </section>;
 }
 
-function ModalFrame({ title, eyebrow, children, onClose, className = "", printable = false }: { title: string; eyebrow?: string; children: React.ReactNode; onClose: () => void; className?: string; printable?: boolean }) {
+function ModalFrame({ title, eyebrow, children, onClose, className = "", printable = false, closeOnEscape = true }: { title: string; eyebrow?: string; children: React.ReactNode; onClose: () => void; className?: string; printable?: boolean; closeOnEscape?: boolean }) {
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
-  useEffect(() => { const handleKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); }; window.addEventListener("keydown", handleKey); return () => window.removeEventListener("keydown", handleKey); }, [onClose]);
+  useEffect(() => { if (!closeOnEscape) return; const handleKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); }; window.addEventListener("keydown", handleKey); return () => window.removeEventListener("keydown", handleKey); }, [closeOnEscape, onClose]);
   useEffect(() => { setPortalTarget(document.body); }, []);
   const modal = <div className={`modal-backdrop${printable ? " attendance-sheet-backdrop" : ""}`} onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section className={`modal-card clay-card ${className}`} role="dialog" aria-modal="true" aria-label={title}><header className="modal-header"><div>{eyebrow && <span className="eyebrow">{eyebrow}</span>}<h2>{title}</h2></div><button className="modal-close" type="button" onClick={onClose} aria-label="Close"><X size={19} /></button></header>{children}</section></div>;
   return portalTarget ? createPortal(modal, portalTarget) : modal;
@@ -1353,14 +1513,127 @@ function ProgramModal({ program, busy, onClose, onSave }: { program: ProgramReco
   const [title, setTitle] = useState(program?.title ?? ""); const [description, setDescription] = useState(program?.description ?? ""); const [theme, setTheme] = useState(program?.theme ?? ""); const [dateFrom, setDateFrom] = useState(program?.dateFrom ?? ""); const [dateTo, setDateTo] = useState(program?.dateTo ?? ""); const [venue, setVenue] = useState(program?.venue ?? ""); const [flow, setFlow] = useState<ProgramFlowItem[]>(program?.flow ?? []);
   function addFlow() { setFlow((current) => [...current, { id: crypto.randomUUID(), date: dateFrom, startTime: "", endTime: "", title: "", description: "", speaker: "" }]); }
   function patchFlow(index: number, key: keyof ProgramFlowItem, value: string) { setFlow((current) => current.map((entry, i) => i === index ? { ...entry, [key]: value } : entry)); }
-  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); await onSave({ title: title.trim(), description: description.trim(), theme: theme.trim(), dateFrom, dateTo, venue: venue.trim(), flow: flow.filter((entry) => entry.title.trim()).map((entry) => ({ ...entry, title: entry.title.trim() })) }, program?.id); }
-  return <ModalFrame title={program ? "Edit program" : "Create a program"} eyebrow="PROGRAM DETAILS" onClose={onClose} className="program-modal"><form className="modal-form" onSubmit={submit}><div className="form-grid form-grid-two"><Field label="Program name"><input value={title} onChange={(event) => setTitle(event.target.value)} required /></Field><Field label="Theme" optional><input value={theme} onChange={(event) => setTheme(event.target.value)} /></Field></div><Field label="Description"><textarea rows={3} value={description} onChange={(event) => setDescription(event.target.value)} /></Field><div className="form-grid form-grid-three"><Field label="Date from"><input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} required /></Field><Field label="Date to"><input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} required /></Field><Field label="Venue"><input value={venue} onChange={(event) => setVenue(event.target.value)} required /></Field></div><div className="flow-editor-list">{flow.map((entry, index) => <div className="flow-editor-card" key={entry.id}><Field label="Session title"><input value={entry.title} onChange={(event) => patchFlow(index, "title", event.target.value)} required /></Field><div className="form-grid form-grid-three"><Field label="Date"><input type="date" value={entry.date} onChange={(event) => patchFlow(index, "date", event.target.value)} /></Field><Field label="Start"><input type="time" value={entry.startTime} onChange={(event) => patchFlow(index, "startTime", event.target.value)} /></Field><Field label="End"><input type="time" value={entry.endTime} onChange={(event) => patchFlow(index, "endTime", event.target.value)} /></Field></div></div>)}</div><button type="button" className="small-add-button" onClick={addFlow}><Plus size={14} /> Add session</button><div className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={busy}>Save program</button></div></form></ModalFrame>;
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await onSave({
+      title: title.trim(),
+      description: description.trim(),
+      theme: theme.trim(),
+      dateFrom,
+      dateTo,
+      venue: venue.trim(),
+      flow: flow.filter((entry) => entry.title.trim()).map((entry) => ({
+        ...entry,
+        title: entry.title.trim(),
+        description: entry.description?.trim() ?? "",
+        speaker: entry.speaker?.trim() ?? "",
+      })),
+    }, program?.id);
+  }
+
+  return <ModalFrame title={program ? "Edit program" : "Create a program"} eyebrow="PROGRAM DETAILS" onClose={onClose} className="program-modal">
+    <form className="modal-form" onSubmit={submit}>
+      <div className="form-grid form-grid-two">
+        <Field label="Program name"><input value={title} onChange={(event) => setTitle(event.target.value)} required /></Field>
+        <Field label="Theme" optional><input value={theme} onChange={(event) => setTheme(event.target.value)} /></Field>
+      </div>
+      <Field label="Description"><textarea rows={3} value={description} onChange={(event) => setDescription(event.target.value)} /></Field>
+      <div className="form-grid form-grid-three">
+        <Field label="Date from"><input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} required /></Field>
+        <Field label="Date to"><input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} required /></Field>
+        <Field label="Venue"><input value={venue} onChange={(event) => setVenue(event.target.value)} required /></Field>
+      </div>
+      <div className="flow-editor-list">
+        {flow.map((entry, index) => <div className="flow-editor-card" key={entry.id}>
+          <Field label="Session title"><input value={entry.title} onChange={(event) => patchFlow(index, "title", event.target.value)} required /></Field>
+          <div className="form-grid form-grid-two">
+            <Field label="Session description" optional><textarea rows={2} value={entry.description ?? ""} onChange={(event) => patchFlow(index, "description", event.target.value)} /></Field>
+            <Field label="Speaker" optional><input value={entry.speaker ?? ""} onChange={(event) => patchFlow(index, "speaker", event.target.value)} /></Field>
+          </div>
+          <div className="form-grid form-grid-three">
+            <Field label="Date"><input type="date" value={entry.date} onChange={(event) => patchFlow(index, "date", event.target.value)} /></Field>
+            <Field label="Start"><input type="time" value={entry.startTime} onChange={(event) => patchFlow(index, "startTime", event.target.value)} /></Field>
+            <Field label="End"><input type="time" value={entry.endTime} onChange={(event) => patchFlow(index, "endTime", event.target.value)} /></Field>
+          </div>
+        </div>)}
+      </div>
+      <button type="button" className="small-add-button" onClick={addFlow}><Plus size={14} /> Add session</button>
+      <div className="modal-actions">
+        <button type="button" className="button button-quiet" onClick={onClose}>Cancel</button>
+        <button className="button button-primary" disabled={busy}>Save program</button>
+      </div>
+    </form>
+  </ModalFrame>;
 }
 
 function ContestModal({ programs, defaultProgramId, contest, busy, onClose, onSave }: { programs: ProgramRecord[]; defaultProgramId: string; contest: ContestEntry | null; busy: boolean; onClose: () => void; onSave: (values: Omit<ContestEntry, "id" | "createdAt" | "updatedAt">, id?: string) => Promise<void> }) {
   const [programId, setProgramId] = useState(contest?.programId ?? defaultProgramId); const [name, setName] = useState(contest?.name ?? ""); const [date, setDate] = useState(contest?.date ?? ""); const [time, setTime] = useState(contest?.time ?? ""); const [mechanics, setMechanics] = useState(contest?.mechanics ?? ""); const [criteria, setCriteria] = useState<ContestCriterion[]>(contest?.criteria ?? []);
-  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); await onSave({ programId, name: name.trim(), date, time, mechanics: mechanics.trim(), criteria }, contest?.id); }
-  return <ModalFrame title={contest ? "Edit contest entry" : "Add contest entry"} eyebrow="CONTEST DETAILS" onClose={onClose} className="contest-modal"><form className="modal-form" onSubmit={submit}><Field label="Program"><select value={programId} onChange={(event) => setProgramId(event.target.value)} required><option value="">Select a program</option>{programs.map((program) => <option key={program.id} value={program.id}>{program.title}</option>)}</select></Field><Field label="Contest name"><input value={name} onChange={(event) => setName(event.target.value)} required /></Field><div className="form-grid form-grid-two"><Field label="Date"><input type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></Field><Field label="Time"><input type="time" value={time} onChange={(event) => setTime(event.target.value)} required /></Field></div><Field label="Mechanics"><textarea rows={4} value={mechanics} onChange={(event) => setMechanics(event.target.value)} required /></Field><div className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={busy}>Save contest</button></div></form></ModalFrame>;
+  function addCriterion() {
+    setCriteria((current) => [...current, { id: crypto.randomUUID(), item: "", percentage: 0 }]);
+  }
+  function updateCriterionItem(id: string, item: string) {
+    setCriteria((current) => current.map((criterion) => criterion.id === id ? { ...criterion, item } : criterion));
+  }
+  function updateCriterionPercentage(id: string, percentage: number) {
+    setCriteria((current) => current.map((criterion) => criterion.id === id ? { ...criterion, percentage } : criterion));
+  }
+  function removeCriterion(id: string) {
+    setCriteria((current) => current.filter((criterion) => criterion.id !== id));
+  }
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await onSave({
+      programId,
+      name: name.trim(),
+      date,
+      time,
+      mechanics: mechanics.trim(),
+      criteria: criteria.filter((criterion) => criterion.item.trim()).map((criterion) => ({
+        ...criterion,
+        item: criterion.item.trim(),
+        percentage: Number(criterion.percentage) || 0,
+      })),
+    }, contest?.id);
+  }
+
+  return <ModalFrame title={contest ? "Edit contest entry" : "Add contest entry"} eyebrow="CONTEST DETAILS" onClose={onClose} className="contest-modal">
+    <form className="modal-form" onSubmit={submit}>
+      <Field label="Program">
+        <select value={programId} onChange={(event) => setProgramId(event.target.value)} required>
+          <option value="">Select a program</option>
+          {programs.map((program) => <option key={program.id} value={program.id}>{program.title}</option>)}
+        </select>
+      </Field>
+      <Field label="Contest name"><input value={name} onChange={(event) => setName(event.target.value)} required /></Field>
+      <div className="form-grid form-grid-two">
+        <Field label="Date"><input type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></Field>
+        <Field label="Time"><input type="time" value={time} onChange={(event) => setTime(event.target.value)} required /></Field>
+      </div>
+      <Field label="Mechanics"><textarea rows={4} value={mechanics} onChange={(event) => setMechanics(event.target.value)} required /></Field>
+      <section className="contest-criteria-editor" aria-labelledby="contest-criteria-heading">
+        <div className="contest-criteria-editor-heading">
+          <div>
+            <strong id="contest-criteria-heading">Judging criteria</strong>
+            <span>Add each scoring item and its percentage weight.</span>
+          </div>
+          <button type="button" className="small-add-button" onClick={addCriterion}><Plus size={14} /> Add criterion</button>
+        </div>
+        {criteria.length ? criteria.map((criterion) => <div className="contest-criterion-editor-row" key={criterion.id}>
+          <Field label="Criterion">
+            <input value={criterion.item} onChange={(event) => updateCriterionItem(criterion.id, event.target.value)} />
+          </Field>
+          <Field label="Weight (%)">
+            <input type="number" min="0" max="100" step="any" value={criterion.percentage} onChange={(event) => updateCriterionPercentage(criterion.id, event.currentTarget.valueAsNumber || 0)} />
+          </Field>
+          <button type="button" className="soft-icon-button soft-icon-danger contest-criterion-remove" aria-label={`Remove ${criterion.item || "criterion"}`} title="Remove criterion" onClick={() => removeCriterion(criterion.id)}><Trash2 size={15} /></button>
+        </div>) : <p className="flow-empty">No criteria added yet. Use “Add criterion” to set up judging weights.</p>}
+      </section>
+      <div className="modal-actions">
+        <button type="button" className="button button-quiet" onClick={onClose}>Cancel</button>
+        <button className="button button-primary" disabled={busy}>Save contest</button>
+      </div>
+    </form>
+  </ModalFrame>;
 }
 
 function RoomModal({ programId, room, busy, onClose, onSave }: { programId: string; room: RoomRecord | null; busy: boolean; onClose: () => void; onSave: (values: Omit<RoomRecord, "id" | "finalized">, id?: string) => Promise<void> }) {

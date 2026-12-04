@@ -185,7 +185,6 @@ button:disabled { cursor: not-allowed !important; opacity: .55; }
 .daily-attendance-action { display: grid; justify-items: end; gap: 5px; }
 .daily-attendance-cta { min-height: 40px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid rgba(147,61,77,.13); border-radius: 11px; color: white; background: linear-gradient(135deg, #ae4f5c, #933d4d); box-shadow: 0 6px 14px rgba(147,61,77,.17), inset 1px 1px 1px rgba(255,255,255,.2); font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: transform .18s, box-shadow .18s, background .18s; }
 .daily-attendance-cta:hover:not(:disabled) { transform: translateY(-1px); background: linear-gradient(135deg, #bf5b67, #a04253); box-shadow: 0 8px 17px rgba(147,61,77,.22); }
-.daily-attendance-window { color: #958987; font-size: 14px; text-align: right; }
 .program-hero h2 { position: relative; max-width: 730px; margin: 11px 0 0; color: var(--plum-deep); font: 500 clamp(28px, 3.8vw, 42px)/1.13 var(--font-serif); letter-spacing: -.03em; }
 .program-theme { position: relative; margin: 6px 0 0; color: var(--coral); font: italic 15px var(--font-serif); }
 .program-description { position: relative; max-width: 650px; margin: 9px 0 0; color: #847781; font: 14px/1.65 var(--font-serif); }
@@ -210,17 +209,19 @@ button:disabled { cursor: not-allowed !important; opacity: .55; }
 .daily-attendance-table td small { display: block; margin-top: 3px; color: #968b8f; font-size: 14px; }
 .daily-attendance-empty { padding: 25px 14px; border: 1px dashed #ddd2ce; border-radius: 11px; color: var(--muted); font-size: 14px; text-align: center; }
 .absentees-modal { width: min(100%, 880px); }
-.absentees-content { padding: 16px 20px 20px; display: grid; gap: 13px; }
-.absentees-controls { display: grid; grid-template-columns: minmax(185px, .9fr) minmax(190px, 1.2fr) minmax(160px, .9fr); align-items: end; gap: 12px; }
+.absentees-content { flex: 1; min-height: 0; padding: 16px 20px 20px; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 13px; overflow: hidden; }
+.absentees-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; }
 .absentees-controls .field { gap: 6px; }
-.absentees-summary { color: #80747c; font-size: 14px; }
-.absentees-summary strong { color: var(--plum); font-size: 14px; }
+.absentees-summary { display: flex; align-items: baseline; gap: 7px; color: #80747c; font-size: 14px; white-space: nowrap; }
+.absentees-summary strong { color: var(--plum); font-size: 18px; }
 .absentees-summary span { color: #998e94; }
-.absentees-table-wrap { max-height: min(52vh, 460px); overflow: auto; border: 1px solid var(--line); border-radius: 11px; background: rgba(255,255,255,.55); }
-.absentees-table { width: 100%; min-width: 560px; border-collapse: collapse; text-align: left; }
+.absentees-table-wrap { min-height: 0; overflow: auto; border: 1px solid var(--line); border-radius: 11px; background: rgba(255,255,255,.55); }
+.absentees-table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; text-align: left; }
 .absentees-table th { position: sticky; top: 0; z-index: 1; padding: 10px 12px; color: #8c7e82; background: #f5f0ed; font-size: 14px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .absentees-table td { padding: 10px 12px; border-top: 1px solid #eee8e4; color: var(--text); font-size: 14px; vertical-align: top; }
-.absentees-table td:first-child { width: 50px; color: #9a8b91; }
+.absentees-table th:first-child, .absentees-table td:first-child { width: 58px; color: #9a8b91; }
+.absentees-table th:nth-child(2), .absentees-table td:nth-child(2) { width: 52%; }
+.absentees-table td:nth-child(2), .absentees-table td:last-child { overflow-wrap: anywhere; }
 .absentees-empty { padding: 27px 14px; border: 1px dashed #ddd2ce; border-radius: 11px; color: var(--muted); font-size: 14px; text-align: center; }
 .daily-attendance-modal { width: min(100%, 760px); }
 .daily-attendance-intro { margin: 3px 0 14px; color: var(--muted); font-size: 14px; }
@@ -612,34 +613,9 @@ button:disabled { cursor: not-allowed !important; opacity: .55; }
 .purpose-field { width: 100%; min-width: 0; display: grid; align-content: start; gap: 4px; }
 .purpose-hint { color: #94868f; font-size: 14px; line-height: 1.4; }
 .purpose-error { margin: 0; color: #a94450; font-size: 14px; line-height: 1.4; }
-.attendance-declines-modal { width: min(100%, 800px); }
-.attendance-declines-content { padding: 17px 22px 21px; display: grid; gap: 12px; }
-.attendance-declines-toolbar { display: flex; align-items: end; justify-content: space-between; gap: 16px; }
-.attendance-declines-toolbar > p { margin: 0 0 10px; color: #8d828a; font-size: 14px; }
-.attendance-declines-toolbar .field { width: min(100%, 330px); gap: 6px; }
-.attendance-declines-list { max-height: min(60svh, 560px); display: grid; gap: 8px; overflow: auto; }
-.attendance-decline-card { padding: 12px 14px; border: 1px solid #eee8e3; border-radius: 12px; background: rgba(248,244,241,.8); }
-.attendance-decline-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.attendance-decline-heading > div { min-width: 0; display: grid; gap: 4px; }
-.attendance-decline-heading strong { overflow-wrap: anywhere; color: var(--plum); font-size: 14px; }
-.attendance-decline-heading > div > span { overflow-wrap: anywhere; color: #92868e; font-size: 14px; }
-.attendance-decline-purpose { max-width: 48%; padding: 6px 9px; border-radius: 8px; color: #765667; background: #f1e9ef; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
-.attendance-decline-card details { margin-top: 9px; border-top: 1px solid #ebe5e1; color: #80747d; }
-.attendance-decline-card summary { padding-top: 8px; font-size: 14px; font-weight: 650; cursor: pointer; }
-.attendance-decline-card dl { margin: 8px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; }
-.attendance-decline-card dl > div { min-width: 0; display: grid; gap: 3px; }
-.attendance-decline-card dt { color: #9a8d95; font-size: 14px; }
-.attendance-decline-card dd { margin: 0; color: #594956; font-size: 14px; overflow-wrap: anywhere; }
 @media (max-width: 680px) {
   .program-attendance-actions { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   .program-attendance-actions .button { min-height: 44px; padding: 7px 9px; font-size: 14px; line-height: 1.25; white-space: normal; }
-  .attendance-declines-content { padding: 14px 15px 17px; }
-  .attendance-declines-toolbar { align-items: stretch; flex-direction: column; gap: 8px; }
-  .attendance-declines-toolbar .field { width: 100%; }
-  .attendance-declines-list { max-height: 55svh; }
-  .attendance-decline-heading { flex-direction: column; }
-  .attendance-decline-purpose { max-width: 100%; }
-  .attendance-decline-card dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .map-modal { width: min(100%, 900px); }
 .map-modal-frame {
@@ -667,7 +643,6 @@ button:disabled { cursor: not-allowed !important; opacity: .55; }
   .program-hero-topline > .eyebrow { font-size: 14px; }
   .daily-attendance-cta { min-height: 36px; padding: 0 10px; gap: 6px; font-size: 14px; }
   .daily-attendance-cta svg { width: 15px; height: 15px; }
-  .daily-attendance-window { max-width: 160px; font-size: 14px; }
   .daily-attendance-panel { padding: 15px; }
   .daily-attendance-panel .table-heading { align-items: flex-start; }
   .daily-attendance-panel .table-heading h2 { font-size: 20px; }
@@ -676,7 +651,8 @@ button:disabled { cursor: not-allowed !important; opacity: .55; }
   .daily-absentees-button { min-height: 32px; padding: 0 10px; font-size: 14px; }
   .absentees-content { padding: 14px 15px 17px; }
   .absentees-controls { grid-template-columns: 1fr; gap: 10px; }
-  .absentees-table-wrap { max-height: calc(100svh - 300px); }
+  .absentees-summary { justify-self: start; }
+  .absentees-table th, .absentees-table td { padding: 8px; }
   .daily-attendance-modal .modal-form { padding: 13px 15px 16px; }
 }
 @media (max-width: 680px) {
@@ -859,7 +835,7 @@ body:has(.modal-backdrop) .topbar { visibility: hidden; pointer-events: none; }
 .modal-backdrop { z-index: 1000; padding: 16px; align-items: center; overflow: hidden; }
 .modal-card { width: min(100%, 715px); max-height: min(90vh, 880px); max-height: min(90svh, 880px); display: flex; flex-direction: column; overflow: hidden; }
 .modal-header { position: relative; flex: 0 0 auto; }
-.modal-card > .modal-form, .modal-card > .attendance-review, .modal-card > .billeting-people-content, .modal-card > .confirmed-attendees-content, .modal-card > .attendance-declines-content, .modal-card > .absentees-content, .modal-card > .attendance-sheet-preview-scroll, .modal-card > .daily-attendance-confirmation-body, .modal-card > .confirm-dialog-copy { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.modal-card > .modal-form, .modal-card > .attendance-review, .modal-card > .billeting-people-content, .modal-card > .confirmed-attendees-content, .modal-card > .attendance-sheet-preview-scroll, .modal-card > .daily-attendance-confirmation-body, .modal-card > .confirm-dialog-copy { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .attendance-modal { width: min(100%, 820px); }
 .attendance-review { padding: 18px 22px 20px; }
 .attendance-review-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; }
@@ -892,5 +868,63 @@ body:has(.modal-backdrop) .topbar { visibility: hidden; pointer-events: none; }
 .modal-backdrop:has(.confirmed-attendees-fullscreen) { padding: 0; place-items: stretch; }
 body:has(.confirmed-attendees-fullscreen) { overflow: hidden; }
 .confirmed-attendees-fullscreen { width: 100%; max-width: none; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; }
-.confirmed-attendees-fullscreen .billeting-people-content { flex: 1; min-height: 0; padding: 10px 18px 12px; gap: 8px; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
-.confirmed-attendees-fullscreen .confirmed-office-table-wrap { height: 100%; max-height: none; min-height: 0; }
+.confirmed-attendees-fullscreen .modal-header { min-height: 82px; padding: 16px clamp(18px, 2vw, 32px); }
+.confirmed-attendees-fullscreen .modal-header h2 { font-size: 29px; }
+.confirmed-attendees-fullscreen .billeting-people-content { flex: 1; min-height: 0; padding: 18px clamp(14px, 1.5vw, 24px) 22px; display: flex; overflow: hidden; }
+.confirmed-attendees-layout { min-height: 0; width: 100%; display: grid; grid-template-columns: minmax(275px, .34fr) minmax(0, 1fr); gap: 16px; }
+.confirmed-office-panel, .attendee-masterlist-panel { min-width: 0; min-height: 0; padding: 15px; display: flex; flex-direction: column; gap: 12px; border: 1px solid #eee8e3; border-radius: 15px; background: rgba(255,255,255,.76); }
+.confirmed-panel-heading, .masterlist-heading { min-height: 46px; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.confirmed-panel-heading h3, .masterlist-heading h3 { margin: 0; color: var(--plum); font-size: 19px; font-weight: 700; }
+.confirmed-panel-heading p, .masterlist-heading p { margin: 3px 0 0; color: #8D828A; font-size: 14px; }
+.masterlist-clear-filter { padding: 5px 8px; border: 0; color: var(--plum); background: transparent; font-size: 13px; font-weight: 650; cursor: pointer; }
+.confirmed-office-panel .confirmed-office-table-wrap { flex: 1; width: 100%; max-height: none; min-height: 0; overflow: auto; }
+.confirmed-office-panel .confirmed-office-table { width: 100%; max-width: none; min-width: 0; }
+.confirmed-office-panel .confirmed-office-table th, .confirmed-office-panel .confirmed-office-table td { padding: 8px 10px; font-size: 14px; line-height: 1.3; }
+.confirmed-office-panel .confirmed-office-table th:last-child, .confirmed-office-panel .confirmed-office-table td:last-child { text-align: right; }
+.confirmed-office-panel .confirmed-office-table tbody td:first-child { padding-left: 5px; }
+.confirmed-office-panel .confirmed-office-table tbody td:first-child button { max-width: 100%; padding: 0; border: 0; color: inherit; background: transparent; text-align: left; cursor: pointer; }
+.confirmed-office-panel .confirmed-office-table tbody td:first-child button:hover, .confirmed-office-panel .confirmed-office-table tbody td:first-child button.office-filter-active { color: var(--plum); text-decoration: underline; text-underline-offset: 3px; }
+.masterlist-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(190px, .55fr); align-items: end; gap: 12px; }
+.masterlist-controls .field { min-width: 0; gap: 6px; font-size: 14px; }
+.masterlist-controls .field input, .masterlist-controls .field select { min-height: 39px; font-size: 14px; }
+.attendee-masterlist-table-wrap { flex: 1; min-height: 0; overflow: auto; border: 1px solid #eee8e3; border-radius: 11px; background: rgba(248,244,241,.72); }
+.attendee-masterlist-table { width: 100%; min-width: 680px; border-collapse: collapse; }
+.attendee-masterlist-table th, .attendee-masterlist-table td { padding: 9px 11px; border-bottom: 1px solid #eee8e3; color: #655761; font-size: 14px; line-height: 1.35; text-align: left; }
+.attendee-masterlist-table th { position: sticky; top: 0; z-index: 1; color: #927f8b; background: #f8f4f1; font-size: 13px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
+.attendee-masterlist-table tbody tr:last-child td { border-bottom: 0; }
+.attendee-masterlist-table th:first-child { width: 28%; }
+.attendee-masterlist-table th:nth-child(2) { width: 23%; }
+.attendee-masterlist-table th:nth-child(3) { width: auto; }
+.attendee-masterlist-table .masterlist-actions-heading { width: 98px; text-align: center; }
+.attendee-masterlist-table td:first-child { color: var(--plum); font-weight: 600; }
+.masterlist-row-actions { display: flex; justify-content: center; gap: 5px; }
+.masterlist-icon-button { width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid #e9e2df; border-radius: 9px; color: var(--plum); background: #fff; cursor: pointer; }
+.masterlist-icon-button:hover { background: #f4efeb; }
+.masterlist-icon-button:disabled { opacity: .55; cursor: wait; }
+.masterlist-delete-button { color: #a44f5c; }
+.masterlist-delete-button:hover { background: #fbefef; }
+.attendee-masterlist-table .masterlist-empty { padding: 28px 12px; color: #8D828A; text-align: center; }
+.attendee-edit-modal { width: min(100%, 680px); }
+.attendee-edit-modal .modal-actions { margin-top: 4px; }
+.modal-backdrop:has(.attendee-edit-modal), .modal-backdrop:has(.delete-attendee-confirm) { z-index: 1010; }
+@media (max-width: 900px) {
+  .confirmed-attendees-layout { grid-template-columns: minmax(220px, .38fr) minmax(0, 1fr); gap: 10px; }
+  .confirmed-office-panel, .attendee-masterlist-panel { padding: 11px; }
+  .masterlist-controls { grid-template-columns: 1fr; gap: 8px; }
+}
+@media (max-width: 680px) {
+  .confirmed-attendees-fullscreen .modal-header { min-height: 65px; padding: 10px 14px; }
+  .confirmed-attendees-fullscreen .modal-header h2 { font-size: 21px; }
+  .confirmed-attendees-fullscreen .billeting-people-content { padding: 9px; }
+  .confirmed-attendees-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(130px, .36fr) minmax(0, 1fr); gap: 8px; }
+  .confirmed-office-panel, .attendee-masterlist-panel { padding: 9px; gap: 8px; }
+  .confirmed-panel-heading, .masterlist-heading { min-height: 35px; }
+  .confirmed-panel-heading h3, .masterlist-heading h3 { font-size: 16px; }
+  .confirmed-panel-heading p, .masterlist-heading p { font-size: 13px; }
+  .confirmed-office-panel .confirmed-office-table th, .confirmed-office-panel .confirmed-office-table td { padding: 4px 7px; font-size: 13px; }
+  .confirmed-office-panel .confirmed-office-table thead th { font-size: 11px; }
+  .masterlist-controls { grid-template-columns: minmax(0, 1fr) minmax(120px, .6fr); }
+  .masterlist-controls .field { font-size: 12px; }
+  .masterlist-controls .field input, .masterlist-controls .field select { min-height: 34px; padding: 5px 7px; font-size: 13px; }
+  .attendee-masterlist-table th, .attendee-masterlist-table td { padding: 7px 8px; font-size: 13px; }
+}

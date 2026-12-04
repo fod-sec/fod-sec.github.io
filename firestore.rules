@@ -236,7 +236,7 @@ service cloud.firestore {
       allow create: if canSubmitAttendance()
         && validDailyAttendance(request.resource.data, request.resource.data.programId)
         && programAllowsDailyAttendance(request.resource.data.programId);
-      allow update, delete: if false;
+      allow update, delete: if isAdmin();
     }
 
     match /rooms/{roomId} {
