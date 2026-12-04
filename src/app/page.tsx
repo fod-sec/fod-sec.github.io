@@ -283,6 +283,7 @@ export default function Home() {
   const [programs, setPrograms] = useState<ProgramRecord[]>([]);
   const [contests, setContests] = useState<ContestEntry[]>([]);
   const [summaries, setSummaries] = useState<AttendeeSummary[]>([]);
+  const masterlistPositionMigrationDone = useRef(false);
   const [declineSummaries, setDeclineSummaries] = useState<AttendanceDeclineSummary[]>([]);
   const [attendees, setAttendees] = useState<AttendeeRecord[]>([]);
   const [attendanceDeclines, setAttendanceDeclines] = useState<AttendanceDeclineRecord[]>([]);
@@ -415,6 +416,33 @@ export default function Home() {
     }, (error) => notice(friendlyError(error), "error"));
     return () => { stopAttendees(); stopAttendanceDeclines(); stopRooms(); stopDailyAttendance(); };
   }, [role, notice]);
+
+  useEffect(() => {
+    if (role !== "admin" || masterlistPositionMigrationDone.current || !attendees.length || !summaries.length) return;
+    const positionUpdates = new Map<string, string>();
+    attendees.forEach((attendee) => {
+      const position = attendee.position?.trim() || attendee.designation?.trim() || "";
+      const identity = { firstName: attendee.firstName, lastName: attendee.lastName };
+      summaries.filter((summary) => summary.programId === attendee.programId && summary.position === undefined
+        && (summary.id === attendee.id || (() => {
+          const summaryIdentity = summaryNameIdentity(summary);
+          return summaryIdentity !== null && attendeeNameIdentitiesMatch(identity, summaryIdentity);
+        })()))
+        .forEach((summary) => positionUpdates.set(summary.id, position));
+    });
+    masterlistPositionMigrationDone.current = true;
+    if (!positionUpdates.size) return;
+    void (async () => {
+      const updates = [...positionUpdates.entries()];
+      for (let start = 0; start < updates.length; start += 450) {
+        const batch = writeBatch(db);
+        updates.slice(start, start + 450).forEach(([summaryId, position]) => {
+          batch.update(doc(db, "attendeeSummaries", summaryId), { position });
+        });
+        await batch.commit();
+      }
+    })().catch((error) => notice(friendlyError(error), "error"));
+  }, [attendees, role, summaries, notice]);
 
   useEffect(() => {
     if (!programs.length) {
@@ -710,7 +738,7 @@ export default function Home() {
         if (existingSummary.exists() || existingDecline.exists()) throw new Error(DUPLICATE_ATTENDANCE_ERROR);
         transaction.set(attendeeRef, { ...data, createdAt: serverTimestamp() });
         transaction.set(summaryRef, {
-          programId: selectedProgram.id, name, firstName, lastName, sexAtBirth: values.gender, office: values.office.trim(),
+          programId: selectedProgram.id, name, firstName, lastName, position: values.designation.trim(), sexAtBirth: values.gender, office: values.office.trim(),
           billeting: values.billeting, includeInRoomAssignment: values.includeInRoomAssignment,
           roomAssignmentApproval: values.includeInRoomAssignment && values.billeting === "Yes" ? "Pending" : "Disapproved",
           createdAt: serverTimestamp(),
@@ -868,7 +896,7 @@ export default function Home() {
         return identity !== null && attendeeNameIdentitiesMatch(identity, currentIdentity);
       });
       (summaryDocs.length ? summaryDocs : [{ id: attendee.id }]).forEach((summary) => {
-        batch.update(doc(db, "attendeeSummaries", summary.id), { name: fullName, firstName, lastName, office });
+        batch.update(doc(db, "attendeeSummaries", summary.id), { name: fullName, firstName, lastName, position, office });
       });
       const previousKey = attendeeNameKey(attendee.firstName, attendee.lastName);
       dailyAttendance.filter((record) => record.programId === attendee.programId
@@ -1090,8 +1118,21 @@ function BilletingPeopleModal({ billeting, attendees, confirmedAttendees, attend
     .sort((a, b) => a.name.localeCompare(b.name)), [attendees, billeting]);
   const offices = useMemo(() => [...new Set(people.map((person) => person.office?.trim() || "Office not listed"))]
     .sort((a, b) => a.localeCompare(b)), [people]);
-  const masterlistOffices = useMemo(() => [...new Set(confirmedAttendees.map((person) => person.office?.trim() || "Office not listed"))]
-    .sort((a, b) => a.localeCompare(b)), [confirmedAttendees]);
+  const masterlistPeople = useMemo(() => isAdmin
+    ? confirmedAttendees.map((person) => ({
+      id: person.id,
+      name: displayName(person),
+      position: person.position?.trim() || person.designation?.trim() || "",
+      office: person.office?.trim() || "Office not listed",
+    }))
+    : attendees.map((person) => ({
+      id: person.id,
+      name: person.name,
+      position: person.position?.trim() || "",
+      office: person.office?.trim() || "Office not listed",
+    })), [attendees, confirmedAttendees, isAdmin]);
+  const masterlistOffices = useMemo(() => [...new Set(masterlistPeople.map((person) => person.office))]
+    .sort((a, b) => a.localeCompare(b)), [masterlistPeople]);
   const officeCounts = useMemo(() => {
     const counts = new Map<string, number>();
     people.forEach((person) => {
@@ -1111,15 +1152,13 @@ function BilletingPeopleModal({ billeting, attendees, confirmedAttendees, attend
   }, [people, officeFilter, search]);
   const filteredConfirmedAttendees = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase();
-    return confirmedAttendees.filter((person) => {
-      const office = person.office?.trim() || "Office not listed";
-      const position = person.position?.trim() || person.designation?.trim() || "";
-      const matchesOffice = !officeFilter || office === officeFilter;
-      const matchesSearch = !normalizedSearch || `${displayName(person)} ${position} ${office}`.toLocaleLowerCase().includes(normalizedSearch);
+    return masterlistPeople.filter((person) => {
+      const matchesOffice = !officeFilter || person.office === officeFilter;
+      const matchesSearch = !normalizedSearch || `${person.name} ${person.position} ${person.office}`.toLocaleLowerCase().includes(normalizedSearch);
       return matchesOffice && matchesSearch;
-    }).sort((a, b) => (a.office || "Office not listed").localeCompare(b.office || "Office not listed")
-      || displayName(a).localeCompare(displayName(b)));
-  }, [confirmedAttendees, officeFilter, search]);
+    }).sort((a, b) => a.office.localeCompare(b.office, "en", { sensitivity: "base" })
+      || a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+  }, [masterlistPeople, officeFilter, search]);
   const title = billeting === "confirmed" ? "Confirmed attendees" : billeting === "Yes" ? "With billeting" : "Without billeting";
 
   return <>
@@ -1133,15 +1172,18 @@ function BilletingPeopleModal({ billeting, attendees, confirmedAttendees, attend
             {officeCounts.length ? <div className="confirmed-office-table-wrap"><table className="confirmed-office-table"><thead><tr><th scope="col">Office</th><th scope="col">No. of Confirmed Attendees</th></tr></thead><tbody>{officeCounts.map(([office, count]) => <tr key={office}><td><button className={officeFilter === office ? "office-filter-active" : ""} type="button" onClick={() => setOfficeFilter(officeFilter === office ? "" : office)}>{office}</button></td><td>{count}</td></tr>)}</tbody><tfoot><tr><th scope="row">Total</th><td>{people.length}</td></tr></tfoot></table></div> : <div className="billeting-people-empty"><UsersRound size={20} /><strong>No confirmed attendees yet.</strong></div>}
           </section>
           <section className="attendee-masterlist-panel" aria-label="Confirmed attendee masterlist">
-            <div className="masterlist-heading"><div><h3>Masterlist</h3><p>{filteredConfirmedAttendees.length} of {confirmedAttendees.length} attendees</p></div></div>
+            <div className="masterlist-heading"><div><h3>Masterlist</h3><p>{filteredConfirmedAttendees.length} of {masterlistPeople.length} attendees</p></div></div>
             <div className="masterlist-controls">
               <label className="field"><span>Search masterlist</span><div className="billeting-search-wrap"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, position, or office" /></div></label>
               <label className="field"><span>Office</span><select value={officeFilter} onChange={(event) => setOfficeFilter(event.target.value)}><option value="">All offices</option>{masterlistOffices.map((office) => <option key={office} value={office}>{office}</option>)}</select></label>
             </div>
             <div className="attendee-masterlist-table-wrap">
               <table className="attendee-masterlist-table"><thead><tr><th scope="col">Name</th><th scope="col">Position</th><th scope="col">Office</th>{isAdmin && <th scope="col" className="masterlist-actions-heading">Actions</th>}</tr></thead><tbody>
-                {filteredConfirmedAttendees.map((person) => <tr key={person.id}><td>{displayName(person)}</td><td>{person.position?.trim() || person.designation?.trim() || "—"}</td><td>{person.office?.trim() || "Office not listed"}</td>{isAdmin && <td><div className="masterlist-row-actions"><button type="button" className="masterlist-icon-button" aria-label={`Edit ${displayName(person)}`} title="Edit attendee" onClick={() => setEditTarget(person)}><Edit3 size={16} /></button><button type="button" className="masterlist-icon-button masterlist-delete-button" aria-label={`Delete ${displayName(person)}`} title="Delete attendee" onClick={() => setDeleteTarget(person)}><Trash2 size={16} /></button></div></td>}</tr>)}
-                {!filteredConfirmedAttendees.length && <tr><td colSpan={isAdmin ? 4 : 3} className="masterlist-empty">{confirmedAttendees.length ? "No attendees match these filters." : "No attendee details are available."}</td></tr>}
+                {filteredConfirmedAttendees.map((person) => <tr key={person.id}><td>{person.name}</td><td>{person.position || "—"}</td><td>{person.office}</td>{isAdmin && (() => {
+                  const attendee = confirmedAttendees.find((entry) => entry.id === person.id);
+                  return attendee ? <td><div className="masterlist-row-actions"><button type="button" className="masterlist-icon-button" aria-label={`Edit ${person.name}`} title="Edit attendee" onClick={() => setEditTarget(attendee)}><Edit3 size={16} /></button><button type="button" className="masterlist-icon-button masterlist-delete-button" aria-label={`Delete ${person.name}`} title="Delete attendee" onClick={() => setDeleteTarget(attendee)}><Trash2 size={16} /></button></div></td> : <td />;
+                })()}</tr>)}
+                {!filteredConfirmedAttendees.length && <tr><td colSpan={isAdmin ? 4 : 3} className="masterlist-empty">{masterlistPeople.length ? "No attendees match these filters." : "No attendee details are available."}</td></tr>}
               </tbody></table>
             </div>
           </section>

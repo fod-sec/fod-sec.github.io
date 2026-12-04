@@ -21,11 +21,12 @@ service cloud.firestore {
 
     function validSummary(data, programId) {
       return data.keys().hasAll(['programId', 'name', 'sexAtBirth', 'office', 'billeting', 'createdAt'])
-        && data.keys().hasOnly(['programId', 'name', 'firstName', 'lastName', 'sexAtBirth', 'office', 'billeting', 'includeInRoomAssignment', 'roomAssignmentApproval', 'roomAssignmentReviewedAt', 'createdAt'])
+        && data.keys().hasOnly(['programId', 'name', 'firstName', 'lastName', 'position', 'sexAtBirth', 'office', 'billeting', 'includeInRoomAssignment', 'roomAssignmentApproval', 'roomAssignmentReviewedAt', 'createdAt'])
         && data.programId == programId
         && data.name is string && data.name.size() > 1 && data.name.size() <= 180
         && (!data.keys().hasAny(['firstName']) || (data.firstName is string && data.firstName.size() > 0 && data.firstName.size() <= 100))
         && (!data.keys().hasAny(['lastName']) || (data.lastName is string && data.lastName.size() > 0 && data.lastName.size() <= 100))
+        && (!data.keys().hasAny(['position']) || (data.position is string && data.position.size() <= 160))
         && data.sexAtBirth in ['Male', 'Female']
         && data.office is string && data.office.size() > 0 && data.office.size() <= 200
         && data.billeting in ['Yes', 'No']

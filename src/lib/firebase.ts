@@ -103,6 +103,7 @@ export type AttendeeSummary = {
   name: string;
   firstName?: string;
   lastName?: string;
+  position?: string;
   sexAtBirth: "Male" | "Female";
   office?: string;
   billeting: "Yes" | "No";
