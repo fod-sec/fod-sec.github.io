@@ -162,7 +162,19 @@ function attendanceSheetName(person: Pick<AttendeeFormValues, "firstName" | "mid
   const middleName = person.middleName.trim();
   const middleInitial = middleName ? `${middleName[0].toLocaleUpperCase("en")}.` : "";
   const mainName = lastName && firstName ? `${lastName}, ${firstName}` : [lastName, firstName].filter(Boolean).join(" ");
-  return [mainName, suffix, middleInitial].filter(Boolean).join(" ");
+  return [mainName, middleInitial, suffix].filter(Boolean).join(" ");
+}
+
+function attendanceAgeGroup(birthdate: string, referenceDate: string) {
+  if (!isCalendarDate(birthdate) || !isCalendarDate(referenceDate)) return "";
+  const [birthYear, birthMonth, birthDay] = birthdate.split("-").map(Number);
+  const [referenceYear, referenceMonth, referenceDay] = referenceDate.split("-").map(Number);
+  let age = referenceYear - birthYear;
+  if (referenceMonth < birthMonth || (referenceMonth === birthMonth && referenceDay < birthDay)) age -= 1;
+  if (age < 0) return "";
+  if (age <= 30) return "youth";
+  if (age <= 59) return "middle";
+  return "senior";
 }
 
 function dateLabel(value: string, options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" }) {
@@ -1039,8 +1051,8 @@ export default function Home() {
       </>}
 
       {mapOpen && selectedProgram?.venue && <ModalFrame title={selectedProgram.venue} eyebrow="EVENT LOCATION" onClose={() => setMapOpen(false)} className="map-modal"><div className="map-modal-frame"><iframe title={`Map showing ${selectedProgram.venue}`} src={VENUE_MAP_EMBED_URL} loading="eager" referrerPolicy="no-referrer-when-downgrade" allowFullScreen /></div><div className="map-modal-details"><a className="button button-primary" href={VENUE_DIRECTIONS_URL} target="_blank" rel="noopener noreferrer">Get Direction <ArrowRight size={16} /></a></div></ModalFrame>}
-      {attendanceSheetOpen && role === "admin" && selectedProgram && <AttendanceSheetModal program={selectedProgram} attendees={selectedProgramAttendees} onClose={() => setAttendanceSheetOpen(false)} />}
-      {actualAttendanceSheetOpen && role === "admin" && selectedProgram && <AttendanceSheetModal program={selectedProgram} attendees={[]} dailyAttendance={dailyAttendance.filter((entry) => entry.programId === selectedProgramId)} kind="actual" onClose={() => setActualAttendanceSheetOpen(false)} />}
+      {attendanceSheetOpen && role === "admin" && selectedProgram && <AttendanceSheetView program={selectedProgram} attendees={selectedProgramAttendees} onClose={() => setAttendanceSheetOpen(false)} />}
+      {actualAttendanceSheetOpen && role === "admin" && selectedProgram && <AttendanceSheetView program={selectedProgram} attendees={[]} dailyAttendance={dailyAttendance.filter((entry) => entry.programId === selectedProgramId)} kind="actual" onClose={() => setActualAttendanceSheetOpen(false)} />}
       {absenteesOpen && role === "admin" && selectedProgram && <AbsenteesModal program={selectedProgram} attendees={selectedProgramAttendees} dailyAttendance={dailyAttendance.filter((entry) => entry.programId === selectedProgramId)} onClose={() => setAbsenteesOpen(false)} />}
       {attendanceOpen && selectedProgram && <AttendanceModal mode="confirm" program={selectedProgram} busy={attendeeSending} existingAttendees={existingAttendanceResponses} onClose={() => !attendeeSending && setAttendanceOpen(false)} onSubmit={submitAttendance} onDecline={submitAttendanceDecline} />}
       {cantAttendOpen && selectedProgram && <AttendanceModal mode="decline" program={selectedProgram} busy={attendeeSending} existingAttendees={existingAttendanceResponses} onClose={() => !attendeeSending && setCantAttendOpen(false)} onSubmit={submitAttendance} onDecline={submitAttendanceDecline} />}
@@ -1097,7 +1109,7 @@ function StatsPanel({ counts, summaries, confirmedAttendees, attendeeMutationBus
     finally { setSavingIds((previous) => { const next = new Set(previous); next.delete(id); return next; }); }
   }
   return <>
-    <section className="stats-section"><div className="section-heading"><div><span className="eyebrow"><span className="eyebrow-line" /> ATTENDEE SUMMARY</span><h2>Attendance overview.</h2><p>{programTitle}</p></div>{canViewAttendanceSheet && <div className="attendance-sheet-actions"><button type="button" className="attendee-view-button" onClick={onViewConfirmationAttendanceSheet} aria-haspopup="dialog">Confirmation Attendance</button><button type="button" className="attendee-view-button actual-attendance-sheet-button" onClick={onViewActualAttendanceSheet} aria-haspopup="dialog">Actual Attendance Sheet</button></div>}</div><div className={"stats-grid" + (isAdmin ? " stats-grid-with-declines" : "")}>{cards.map((card) => {
+    <section className="stats-section"><div className="section-heading"><div><span className="eyebrow"><span className="eyebrow-line" /> ATTENDEE SUMMARY</span><h2>Attendance overview.</h2><p>{programTitle}</p></div>{canViewAttendanceSheet && <div className="attendance-sheet-actions"><button type="button" className="attendee-view-button" onClick={onViewConfirmationAttendanceSheet}>Confirmation Attendance</button><button type="button" className="attendee-view-button actual-attendance-sheet-button" onClick={onViewActualAttendanceSheet}>Actual Attendance Sheet</button></div>}</div><div className={"stats-grid" + (isAdmin ? " stats-grid-with-declines" : "")}>{cards.map((card) => {
       const isDeclineCard = card.id === "declined";
       const listFilter = card.id === "confirmed" ? "confirmed" : card.id === "billeting" ? "Yes" : "No";
       return <article key={card.label} className={"clay-card stat-card stat-" + card.color + (isDeclineCard ? " stat-declined" : "") + (card.id === activeCard ? " stat-card-mobile-active" : "")}><div className="stat-top"><span className="stat-icon">{card.icon}</span><span className="stat-label"><button type="button" className="stat-label-button" aria-haspopup="dialog" aria-label={isDeclineCard ? "View can’t attend list" : "View " + card.label.toLocaleLowerCase() + " list"} onClick={() => isDeclineCard ? setPeopleListDeclinesOpen(true) : setPeopleListBilleting(listFilter)}>{card.label}</button></span></div><div className="stat-main"><strong>{card.details.total}</strong>{card.id === "confirmed" && <span className="stat-count-total">/ {EXPECTED_CONFIRMATIONS}</span>}<span className="stat-unit">people</span></div><div className="stat-divider" />{isDeclineCard ? <div className="stat-purpose-counts"><div><span>Leave Form</span><strong>{purposeCounts.leave}</strong></div><div><span>Travel Order</span><strong>{purposeCounts.travel}</strong></div><div><span>Others</span><strong>{purposeCounts.other}</strong></div></div> : <div className="gender-counts"><div><span className="gender-label"><i className="gender-dot male-dot" />Male</span><strong>{card.details.male}</strong></div><div><span className="gender-label"><i className="gender-dot female-dot" />Female</span><strong>{card.details.female}</strong></div></div>}<p className="stat-note">{card.note}</p></article>;
@@ -1347,12 +1359,107 @@ function Field({ label, optional, children }: { label: string; optional?: boolea
   return <label className="field"><span>{label}{optional && <small>OPTIONAL</small>}</span>{children}</label>;
 }
 
-function AttendanceSheetModal({ program, attendees, dailyAttendance = [], kind = "confirmation", onClose }: { program: ProgramRecord; attendees: AttendeeRecord[]; dailyAttendance?: DailyAttendanceRecord[]; kind?: "confirmation" | "actual"; onClose: () => void }) {
+function AttendanceSheetView({ program, attendees, dailyAttendance = [], kind = "confirmation", onClose }: { program: ProgramRecord; attendees: AttendeeRecord[]; dailyAttendance?: DailyAttendanceRecord[]; kind?: "confirmation" | "actual"; onClose: () => void }) {
   const days = attendanceDays(program);
   const [selectedDate, setSelectedDate] = useState(days[0] ?? "");
   const activeDate = days.includes(selectedDate) ? selectedDate : days[0] ?? "";
-  const records = kind === "actual" ? dailyAttendance.filter((entry) => recordAttendanceDate(entry) === activeDate) : attendees;
-  return <ModalFrame title={kind === "actual" ? "Actual Attendance Sheet" : "Confirmation Attendance"} eyebrow="ATTENDANCE" onClose={onClose} className="attendance-sheet-modal"><div className="attendance-sheet-controls"><label className="field"><span>Attendance date</span><select value={activeDate} onChange={(event) => setSelectedDate(event.target.value)}>{days.map((date) => <option key={date} value={date}>{dateLabel(date)}</option>)}</select></label><button type="button" className="button button-outline" onClick={() => window.print()}><Printer size={16} /> Print</button></div><div className="attendance-sheet-preview-scroll"><article className="attendance-sheet-print"><h1>{kind === "actual" ? "ACTUAL ATTENDANCE SHEET" : "CONFIRMATION ATTENDANCE SHEET"}</h1><p>{program.title} — {activeDate ? dateLabel(activeDate) : "Date TBA"}</p><table className="attendance-sheet-table"><thead><tr><th>No.</th><th>Name</th><th>Office</th><th>Designation</th><th>Contact</th></tr></thead><tbody>{records.map((entry, index) => <tr key={entry.id}><td>{index + 1}</td><td>{attendanceSheetName(entry)}</td><td>{entry.office}</td><td>{String((entry as { designation?: string; position?: string }).designation ?? (entry as { position?: string }).position ?? "")}</td><td>{entry.contactNo}</td></tr>)}</tbody></table></article></div></ModalFrame>;
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
+  useEffect(() => { setPortalTarget(document.body); }, []);
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [onClose]);
+
+  const records = kind === "actual"
+    ? dailyAttendance.filter((entry) => recordAttendanceDate(entry) === activeDate)
+    : uniqueAttendeeRecords(attendees);
+  const sortedRecords = [...records].sort((a, b) => a.office.localeCompare(b.office, undefined, { sensitivity: "base", numeric: true })
+    || a.lastName.localeCompare(b.lastName, undefined, { sensitivity: "base" })
+    || a.firstName.localeCompare(b.firstName, undefined, { sensitivity: "base" }));
+  const rowsPerPage = 30;
+  const pageCount = Math.max(1, Math.ceil(sortedRecords.length / rowsPerPage));
+  const sheetDate = kind === "actual" ? (activeDate ? dateLabel(activeDate, { month: "long", day: "numeric", year: "numeric" }) : "Date to be announced") : eventRange(program);
+  const referenceDate = kind === "actual" ? activeDate : program.dateFrom;
+  const columnWidths = ["3.38%", "10.18%", "8.25%", "8.68%", "1.94%", "1.94%", "6.82%", "8.25%", "2.66%", "2.65%", "3.87%", "2.94%", "4.37%", "1.87%", "4.52%", "4.73%", "3.08%", "4.73%", "4.80%", "4.88%", "5.45%"];
+  const sheetTitle = kind === "actual" ? "Actual Attendance Sheet" : "Confirmation Attendance";
+  const view = <section className="attendance-sheet-view" aria-label={sheetTitle}>
+    <header className="attendance-sheet-toolbar">
+      <button type="button" className="attendance-sheet-back" onClick={onClose} aria-label="Close attendance sheet"><ArrowLeft size={18} /> <span>Back</span></button>
+      <div className="attendance-sheet-toolbar-title"><span>ATTENDANCE</span><h1>{sheetTitle}</h1><p>{program.title}</p></div>
+      <div className="attendance-sheet-toolbar-actions">
+        {kind === "actual" && <label className="field attendance-sheet-date"><span>Attendance date</span><select value={activeDate} onChange={(event) => setSelectedDate(event.target.value)} disabled={!days.length}>{days.length ? days.map((date) => <option key={date} value={date}>{dateLabel(date)}</option>) : <option value="">No program dates set</option>}</select></label>}
+        <button type="button" className="button button-primary attendance-sheet-print-button" onClick={() => window.print()}><Printer size={16} /> Print</button>
+      </div>
+    </header>
+    <div className="attendance-sheet-preview-scroll">
+      <div className="attendance-sheet-pages">
+        {Array.from({ length: pageCount }, (_, pageIndex) => {
+          const pageRecords = sortedRecords.slice(pageIndex * rowsPerPage, (pageIndex + 1) * rowsPerPage);
+          const pageRows = Array.from({ length: rowsPerPage }, (_, rowIndex) => pageRecords[rowIndex] ?? null);
+          return <article className="attendance-sheet-page" key={pageIndex}>
+            <header className="attendance-sheet-letterhead">
+              <Image src="/da-caraga-logo.jpg" alt="Department of Agriculture Caraga Region" width={90} height={90} priority />
+              <div><p>Republic of the Philippines</p><strong>DEPARTMENT OF AGRICULTURE</strong><strong>Caraga Region</strong><p>Capitol Site, Butuan City 8600</p><p>Tel Nos. (085) 817-9581; (085) 818-6366</p></div>
+            </header>
+            <div className="attendance-sheet-meta">
+              <p><strong>Activity Title:</strong><span>{program.title}</span></p>
+              <p><strong>Venue:</strong><span>{program.venue}</span></p>
+              <p><strong>Date:</strong><span>{sheetDate}</span></p>
+            </div>
+            <table className="attendance-sheet-table">
+              <colgroup>{columnWidths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>
+              <thead>
+                <tr>
+                  <th rowSpan={2} scope="col">NO.</th>
+                  <th rowSpan={2} scope="col">NAME<small>Surname, Given Name, M.I.</small></th>
+                  <th rowSpan={2} scope="col">OFFICE/DIVISION/<br />ADDRESS</th>
+                  <th rowSpan={2} scope="col">DESIGNATION</th>
+                  <th colSpan={2} scope="colgroup">SEX</th>
+                  <th rowSpan={2} scope="col">CONTACT<br />NO.</th>
+                  <th rowSpan={2} scope="col">EMAIL<br />ADDRESS</th>
+                  <th colSpan={2} scope="colgroup">INDIGENOUS<br />PEOPLE</th>
+                  <th rowSpan={2} scope="col">NAME OF<br />TRIBE</th>
+                  <th rowSpan={2} scope="col">PWD</th>
+                  <th rowSpan={2} scope="col">SOLO<br />PARENT</th>
+                  <th rowSpan={2} scope="col" className="attendance-sheet-lgbtqia">L<br />G<br />B<br />T<br />Q</th>
+                  <th colSpan={3} scope="colgroup">AGE<small>Please tick if you belong to the group.</small></th>
+                  <th colSpan={4} scope="colgroup">SIGNATURE</th>
+                </tr>
+                <tr>
+                  <th scope="col">M</th><th scope="col">F</th>
+                  <th scope="col">YES</th><th scope="col">NO</th>
+                  <th scope="col">Youth<br />(30yo &amp; below)</th><th scope="col">Middle Age<br />(31–59yo)</th><th scope="col">Senior Citizen<br />(60yo &amp; above)</th>
+                  <th scope="col">Breakfast</th><th scope="col">Lunch</th><th scope="col">Dinner</th><th scope="col">Billeting</th>
+                </tr>
+              </thead>
+              <tbody>{pageRows.map((entry, rowIndex) => {
+                if (!entry) return <tr className="attendance-sheet-empty-row" key={`empty-${rowIndex}`}>{columnWidths.map((_, columnIndex) => <td key={columnIndex} />)}</tr>;
+                const isMale = entry.sexAtBirth === "Male";
+                const ageGroup = attendanceAgeGroup(entry.birthdate, referenceDate);
+                const designation = entry.designation || ("position" in entry ? entry.position : "");
+                return <tr key={entry.id}>
+                  <td>{pageIndex * rowsPerPage + rowIndex + 1}</td>
+                  <td className="attendance-sheet-name-cell">{attendanceSheetName(entry)}</td>
+                  <td>{entry.office}</td>
+                  <td>{designation}</td>
+                  <td>{isMale ? "/" : ""}</td><td>{isMale ? "" : "/"}</td>
+                  <td>{entry.contactNo}</td><td>{entry.email}</td>
+                  <td>{entry.indigenous === "Yes" ? "/" : ""}</td><td>{entry.indigenous === "No" ? "/" : ""}</td>
+                  <td>{entry.indigenous === "Yes" ? entry.tribe : ""}</td>
+                  <td>{entry.pwd === "Yes" ? "/" : ""}</td><td>{entry.soloParent === "Yes" ? "/" : ""}</td>
+                  <td>{entry.lgbtqia === "Yes" ? "/" : ""}</td>
+                  <td>{ageGroup === "youth" ? "/" : ""}</td><td>{ageGroup === "middle" ? "/" : ""}</td><td>{ageGroup === "senior" ? "/" : ""}</td>
+                  <td /><td /><td /><td />
+                </tr>;
+              })}</tbody>
+            </table>
+          </article>;
+        })}
+      </div>
+    </div>
+  </section>;
+  return portalTarget ? createPortal(view, portalTarget) : view;
 }
 
 function ProgramPage({ programs, program, selectedId, onSelect, flow, days, activeDay, onDayChange, onConfirm, onDecline, onViewMap, attendanceAvailable, onAttendanceHere }: { programs: ProgramRecord[]; program: ProgramRecord | null; selectedId: string; onSelect: (id: string) => void; flow: ProgramFlowItem[]; days: string[]; activeDay: string; onDayChange: (day: string) => void; onConfirm: () => void; onDecline: () => void; onViewMap: () => void; attendanceAvailable: boolean; onAttendanceHere: () => void }) {
@@ -1538,11 +1645,11 @@ function RoomManagement({ programs, program, rooms, assignments, attendees, unas
   </section>;
 }
 
-function ModalFrame({ title, eyebrow, children, onClose, className = "", printable = false, closeOnEscape = true }: { title: string; eyebrow?: string; children: React.ReactNode; onClose: () => void; className?: string; printable?: boolean; closeOnEscape?: boolean }) {
+function ModalFrame({ title, eyebrow, children, onClose, className = "", closeOnEscape = true }: { title: string; eyebrow?: string; children: React.ReactNode; onClose: () => void; className?: string; closeOnEscape?: boolean }) {
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
   useEffect(() => { if (!closeOnEscape) return; const handleKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); }; window.addEventListener("keydown", handleKey); return () => window.removeEventListener("keydown", handleKey); }, [closeOnEscape, onClose]);
   useEffect(() => { setPortalTarget(document.body); }, []);
-  const modal = <div className={`modal-backdrop${printable ? " attendance-sheet-backdrop" : ""}`} onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section className={`modal-card clay-card ${className}`} role="dialog" aria-modal="true" aria-label={title}><header className="modal-header"><div>{eyebrow && <span className="eyebrow">{eyebrow}</span>}<h2>{title}</h2></div><button className="modal-close" type="button" onClick={onClose} aria-label="Close"><X size={19} /></button></header>{children}</section></div>;
+  const modal = <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section className={`modal-card clay-card ${className}`} role="dialog" aria-modal="true" aria-label={title}><header className="modal-header"><div>{eyebrow && <span className="eyebrow">{eyebrow}</span>}<h2>{title}</h2></div><button className="modal-close" type="button" onClick={onClose} aria-label="Close"><X size={19} /></button></header>{children}</section></div>;
   return portalTarget ? createPortal(modal, portalTarget) : modal;
 }
 
