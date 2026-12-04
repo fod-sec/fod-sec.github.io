@@ -949,7 +949,7 @@ function ProgramChooser({ programs, selectedId, onChange, attendanceFilter, onAt
 }
 
 function StatsPanel({ counts, summaries, programTitle, attendanceFilter = "", isAdmin, canViewAttendanceSheet, declineCount, onViewDeclines, onApprovalChange, onViewConfirmationAttendanceSheet, onViewActualAttendanceSheet }: { counts: { confirmed: { male: number; female: number; total: number }; billeted: { male: number; female: number; total: number }; noBilleting: { male: number; female: number; total: number } }; summaries: AttendeeSummary[]; programTitle: string; attendanceFilter?: AttendanceFilter; isAdmin: boolean; canViewAttendanceSheet: boolean; declineCount: number; onViewDeclines: () => void; onApprovalChange: (id: string, approval: "Approved" | "Disapproved") => Promise<void>; onViewConfirmationAttendanceSheet: () => void; onViewActualAttendanceSheet: () => void }) {
-  const [peopleListBilleting, setPeopleListBilleting] = useState<"Yes" | "No" | null>(null);
+  const [peopleListBilleting, setPeopleListBilleting] = useState<"confirmed" | "Yes" | "No" | null>(null);
   const [savingIds, setSavingIds] = useState<Set<string>>(() => new Set());
   const activeCard = attendanceFilter === "billeting" ? "billeting" : attendanceFilter === "non-billeting" ? "non-billeting" : "confirmed";
   const cards = [
@@ -964,19 +964,18 @@ function StatsPanel({ counts, summaries, programTitle, attendanceFilter = "", is
   }
   return <>
     <section className="stats-section"><div className="section-heading"><div><span className="eyebrow"><span className="eyebrow-line" /> ATTENDEE SUMMARY</span><h2>Attendance overview.</h2><p>{programTitle}</p></div>{canViewAttendanceSheet && <div className="attendance-sheet-actions"><button type="button" className="attendee-view-button" onClick={onViewConfirmationAttendanceSheet} aria-haspopup="dialog">Confirmation Attendance</button><button type="button" className="attendee-view-button actual-attendance-sheet-button" onClick={onViewActualAttendanceSheet} aria-haspopup="dialog">Actual Attendance Sheet</button><button type="button" className="attendee-view-button" onClick={onViewDeclines} aria-haspopup="dialog">Can’t Attend ({declineCount})</button></div>}</div><div className="stats-grid">{cards.map((card) => {
-      const billetingValue = card.id === "billeting" ? "Yes" : card.id === "non-billeting" ? "No" : null;
-      return <article key={card.label} className={`clay-card stat-card stat-${card.color}${card.id === activeCard ? " stat-card-mobile-active" : ""}`}><div className="stat-top"><span className="stat-icon">{card.icon}</span><span className="stat-label">{billetingValue ? <button type="button" className="stat-label-button" aria-haspopup="dialog" onClick={() => setPeopleListBilleting(billetingValue)}>{card.label}</button> : card.label}</span></div><div className="stat-main"><strong>{card.details.total}</strong>{card.id === "confirmed" && <span className="stat-count-total">/ {EXPECTED_CONFIRMATIONS}</span>}<span className="stat-unit">people</span></div><div className="stat-divider" /><div className="gender-counts"><div><span className="gender-label"><i className="gender-dot male-dot" />Male</span><strong>{card.details.male}</strong></div><div><span className="gender-label"><i className="gender-dot female-dot" />Female</span><strong>{card.details.female}</strong></div></div><p className="stat-note">{card.note}</p></article>;
+      const listFilter = card.id === "confirmed" ? "confirmed" : card.id === "billeting" ? "Yes" : "No";
+      return <article key={card.label} className={`clay-card stat-card stat-${card.color}${card.id === activeCard ? " stat-card-mobile-active" : ""}`}><div className="stat-top"><span className="stat-icon">{card.icon}</span><span className="stat-label"><button type="button" className="stat-label-button" aria-haspopup="dialog" aria-label={`View ${card.label.toLocaleLowerCase()} list`} onClick={() => setPeopleListBilleting(listFilter)}>{card.label}</button></span></div><div className="stat-main"><strong>{card.details.total}</strong>{card.id === "confirmed" && <span className="stat-count-total">/ {EXPECTED_CONFIRMATIONS}</span>}<span className="stat-unit">people</span></div><div className="stat-divider" /><div className="gender-counts"><div><span className="gender-label"><i className="gender-dot male-dot" />Male</span><strong>{card.details.male}</strong></div><div><span className="gender-label"><i className="gender-dot female-dot" />Female</span><strong>{card.details.female}</strong></div></div><p className="stat-note">{card.note}</p></article>;
     })}</div></section>
     {peopleListBilleting && <BilletingPeopleModal billeting={peopleListBilleting} attendees={summaries} isAdmin={isAdmin} savingIds={savingIds} onApprovalChange={changeApproval} onClose={() => setPeopleListBilleting(null)} />}
   </>;
 }
 
-function BilletingPeopleModal({ billeting, attendees, isAdmin, savingIds, onApprovalChange, onClose }: { billeting: "Yes" | "No"; attendees: AttendeeSummary[]; isAdmin: boolean; savingIds: Set<string>; onApprovalChange: (id: string, approval: "Approved" | "Disapproved") => Promise<void>; onClose: () => void }) {
+function BilletingPeopleModal({ billeting, attendees, isAdmin, savingIds, onApprovalChange, onClose }: { billeting: "confirmed" | "Yes" | "No"; attendees: AttendeeSummary[]; isAdmin: boolean; savingIds: Set<string>; onApprovalChange: (id: string, approval: "Approved" | "Disapproved") => Promise<void>; onClose: () => void }) {
   const [search, setSearch] = useState("");
   const [officeFilter, setOfficeFilter] = useState("");
-  const people = useMemo(() => attendees.filter((person) => {
-    return person.billeting === billeting;
-  }).sort((a, b) => a.name.localeCompare(b.name)), [attendees, billeting, isAdmin]);
+  const people = useMemo(() => attendees.filter((person) => billeting === "confirmed" || person.billeting === billeting)
+    .sort((a, b) => a.name.localeCompare(b.name)), [attendees, billeting]);
   const offices = useMemo(() => [...new Set(people.map((person) => person.office?.trim() || "Office not listed"))]
     .sort((a, b) => a.localeCompare(b)), [people]);
   const filteredPeople = useMemo(() => {
@@ -988,11 +987,11 @@ function BilletingPeopleModal({ billeting, attendees, isAdmin, savingIds, onAppr
       return matchesOffice && matchesSearch;
     });
   }, [people, officeFilter, search]);
-  const title = billeting === "Yes" ? "With billeting" : "Without billeting";
+  const title = billeting === "confirmed" ? "Confirmed attendees" : billeting === "Yes" ? "With billeting" : "Without billeting";
 
   return <ModalFrame title={title} eyebrow="ATTENDEE LIST" onClose={onClose} className="billeting-people-modal">
     <div className="billeting-people-content">
-      {isAdmin && <p className="billeting-approval-note">Only attendees who opted in and requested billeting can be approved for automated room assignment.</p>}
+      {isAdmin && billeting === "Yes" && <p className="billeting-approval-note">Only attendees who opted in and requested billeting can be approved for automated room assignment.</p>}
       <div className="billeting-people-controls">
         <label className="field"><span>Search people</span><div className="billeting-search-wrap"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or office" autoFocus /></div></label>
         <label className="field"><span>Office</span><select value={officeFilter} onChange={(event) => setOfficeFilter(event.target.value)}><option value="">All offices</option>{offices.map((office) => <option key={office} value={office}>{office}</option>)}</select></label>
@@ -1001,7 +1000,7 @@ function BilletingPeopleModal({ billeting, attendees, isAdmin, savingIds, onAppr
       {filteredPeople.length ? <ul className="billeting-people-list">{filteredPeople.map((person) => {
         const canBeApproved = person.billeting === "Yes" && person.includeInRoomAssignment === true;
         const approvalValue = canBeApproved ? person.roomAssignmentApproval === "Approved" ? "Approved" : person.roomAssignmentApproval === "Disapproved" ? "Disapproved" : "" : "Disapproved";
-        return <li key={person.id}><div className="billeting-person-copy"><strong>{person.name}</strong><span>{person.office?.trim() || "Office not listed"}</span></div><div className="billeting-person-actions"><span className={`billeting-person-sex ${person.sexAtBirth.toLowerCase()}`}>{person.sexAtBirth}</span>{isAdmin && <div className="billeting-approval-control"><select aria-label={`Room assignment approval for ${person.name}`} value={approvalValue} disabled={!canBeApproved || savingIds.has(person.id)} onChange={(event) => { if (event.target.value === "Approved" || event.target.value === "Disapproved") void onApprovalChange(person.id, event.target.value); }}><option value="" disabled>Select status</option><option value="Approved">Approved</option><option value="Disapproved">Disapproved</option></select>{!canBeApproved && <small>{person.includeInRoomAssignment ? "Billeting not requested" : "Not opted in"}</small>}</div>}</div></li>;
+        return <li key={person.id}><div className="billeting-person-copy"><strong>{person.name}</strong><span>{person.office?.trim() || "Office not listed"}</span></div><div className="billeting-person-actions"><span className={`billeting-person-sex ${person.sexAtBirth.toLowerCase()}`}>{person.sexAtBirth}</span>{isAdmin && billeting === "Yes" && <div className="billeting-approval-control"><select aria-label={`Room assignment approval for ${person.name}`} value={approvalValue} disabled={!canBeApproved || savingIds.has(person.id)} onChange={(event) => { if (event.target.value === "Approved" || event.target.value === "Disapproved") void onApprovalChange(person.id, event.target.value); }}><option value="" disabled>Select status</option><option value="Approved">Approved</option><option value="Disapproved">Disapproved</option></select>{!canBeApproved && <small>{person.includeInRoomAssignment ? "Billeting not requested" : "Not opted in"}</small>}</div>}</div></li>;
       })}</ul> : <div className="billeting-people-empty"><UsersRound size={20} /><strong>{people.length ? "No people match these filters." : "No attendees in this group yet."}</strong></div>}
     </div>
   </ModalFrame>;
