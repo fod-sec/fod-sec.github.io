@@ -1482,7 +1482,7 @@ function AttendanceSheetView({ program, confirmedAttendees, attendeeDetails, dai
               <p><strong>Activity Title:</strong><span>{program.title}</span></p>
               <p><strong>Venue:</strong><span>{program.venue}</span></p>
               <p><strong>Date:</strong><span>{sheetDate}</span></p>
-              <p><strong>Total:</strong><span>{countLabel}</span></p>
+              <p><span>{countLabel}</span></p>
             </div>
             <table className="attendance-sheet-table">
               <colgroup>{columnWidths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>
