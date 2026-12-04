@@ -128,16 +128,6 @@ export type AttendanceDeclineRecord = {
   middleName: string;
   lastName: string;
   suffix: string;
-  sexAtBirth: "Male" | "Female";
-  gender: "Male" | "Female";
-  lgbtqia: "Yes" | "No";
-  designation: string;
-  birthdate: string;
-  indigenous: "Yes" | "No";
-  tribe: string;
-  pwd: "Yes" | "No";
-  soloParent: "Yes" | "No";
-  office: string;
   purpose: string;
   createdBy: string;
   createdAt?: unknown;

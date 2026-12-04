@@ -47,14 +47,12 @@ service cloud.firestore {
 
     function validAttendanceDecline(data, programId) {
       return data.keys().hasAll([
-          'programId', 'name', 'firstName', 'middleName', 'lastName', 'suffix', 'sexAtBirth',
-          'gender', 'lgbtqia', 'designation', 'birthdate', 'indigenous', 'tribe', 'pwd',
-          'soloParent', 'office', 'purpose', 'createdBy', 'createdAt'
+          'programId', 'name', 'firstName', 'middleName', 'lastName', 'suffix', 'purpose',
+          'createdBy', 'createdAt'
         ])
         && data.keys().hasOnly([
-          'programId', 'name', 'firstName', 'middleName', 'lastName', 'suffix', 'sexAtBirth',
-          'gender', 'lgbtqia', 'designation', 'birthdate', 'indigenous', 'tribe', 'pwd',
-          'soloParent', 'office', 'purpose', 'createdBy', 'createdAt'
+          'programId', 'name', 'firstName', 'middleName', 'lastName', 'suffix', 'purpose',
+          'createdBy', 'createdAt'
         ])
         && data.programId == programId
         && data.name is string && data.name.size() > 1 && data.name.size() <= 180
@@ -62,16 +60,6 @@ service cloud.firestore {
         && data.middleName is string && data.middleName.size() <= 100
         && data.lastName is string && data.lastName.size() > 0 && data.lastName.size() <= 100
         && data.suffix is string && data.suffix in ['', 'Jr.', 'Sr.', 'I', 'II']
-        && data.sexAtBirth in ['Male', 'Female']
-        && data.gender in ['Male', 'Female'] && data.gender == data.sexAtBirth
-        && data.lgbtqia in ['Yes', 'No']
-        && data.designation is string && data.designation.size() > 0 && data.designation.size() <= 160
-        && data.birthdate is string && data.birthdate.size() == 10
-        && data.indigenous in ['Yes', 'No']
-        && data.tribe is string && data.tribe.size() <= 100
-        && data.pwd in ['Yes', 'No']
-        && data.soloParent in ['Yes', 'No']
-        && data.office is string && data.office.size() > 0 && data.office.size() <= 200
         && data.purpose is string && data.purpose.size() >= 5 && data.purpose.size() <= 240
         && data.createdBy == request.auth.uid
         && data.createdAt == request.time;

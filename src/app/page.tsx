@@ -37,6 +37,7 @@ type AttendeeFormValues = {
   hasAllergy: "" | "Yes" | "No"; foodAllergy: string; includeInRoomAssignment: boolean;
 };
 type AttendeeNameSummary = Pick<AttendeeSummary, "name" | "firstName" | "lastName">;
+type AttendanceDeclineValues = Pick<AttendeeFormValues, "firstName" | "middleName" | "lastName" | "suffix">;
 type CompletedProfileChoices = {
   gender: "Male" | "Female";
   lgbtqia: "Yes" | "No";
@@ -725,7 +726,7 @@ export default function Home() {
     finally { setAttendeeSending(false); }
   }
 
-  async function submitAttendanceDecline(values: AttendeeFormValues, purpose: string) {
+  async function submitAttendanceDecline(values: AttendanceDeclineValues, purpose: string) {
     if (!user || !selectedProgram) return;
     const firstName = values.firstName.trim();
     const lastName = values.lastName.trim();
@@ -733,10 +734,6 @@ export default function Home() {
     const cleanPurpose = purpose.trim();
     if (!nameKey) {
       notice("Enter both your first and last name to continue.", "error");
-      return;
-    }
-    if (!hasCompletedProfileChoices(values)) {
-      notice("Complete all required selections before submitting your response.", "error");
       return;
     }
     if (cleanPurpose.length < 5 || cleanPurpose.length > 240) {
@@ -766,11 +763,7 @@ export default function Home() {
       const declineData = {
         programId: selectedProgram.id,
         name, firstName, middleName, lastName, suffix,
-        sexAtBirth: values.gender, gender: values.gender, lgbtqia: values.lgbtqia,
-        designation: values.designation.trim(), birthdate: values.birthdate,
-        indigenous: values.indigenous, tribe: values.indigenous === "Yes" ? values.tribe.trim() : "",
-        pwd: values.pwd, soloParent: values.soloParent,
-        office: values.office.trim(), purpose: cleanPurpose, createdBy: user.uid,
+        purpose: cleanPurpose, createdBy: user.uid,
       };
       await runTransaction(db, async (transaction) => {
         const [existingConfirmation, existingDecline] = await Promise.all([
@@ -952,7 +945,13 @@ function StatsPanel({ counts, summaries, declines, programTitle, attendanceFilte
   const [peopleListBilleting, setPeopleListBilleting] = useState<"confirmed" | "Yes" | "No" | null>(null);
   const [peopleListDeclinesOpen, setPeopleListDeclinesOpen] = useState(false);
   const [savingIds, setSavingIds] = useState<Set<string>>(() => new Set());
-  const activeCard = attendanceFilter === "declined" && isAdmin ? "declined" : attendanceFilter === "billeting" ? "billeting" : attendanceFilter === "non-billeting" ? "non-billeting" : "confirmed";
+  const activeCard = attendanceFilter === "declined" && isAdmin
+    ? "declined"
+    : attendanceFilter === "billeting"
+      ? "billeting"
+      : attendanceFilter === "non-billeting"
+        ? "non-billeting"
+        : "confirmed";
   const purposeCounts = useMemo(() => declines.reduce((totals, entry) => {
     const purpose = entry.purpose.trim().toLocaleLowerCase();
     if (purpose === "leave form") totals.leave += 1;
@@ -989,6 +988,14 @@ function BilletingPeopleModal({ billeting, attendees, isAdmin, savingIds, onAppr
     .sort((a, b) => a.name.localeCompare(b.name)), [attendees, billeting]);
   const offices = useMemo(() => [...new Set(people.map((person) => person.office?.trim() || "Office not listed"))]
     .sort((a, b) => a.localeCompare(b)), [people]);
+  const officeCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    people.forEach((person) => {
+      const office = person.office?.trim() || "Office not listed";
+      counts.set(office, (counts.get(office) ?? 0) + 1);
+    });
+    return [...counts.entries()].sort(([left], [right]) => left.localeCompare(right));
+  }, [people]);
   const filteredPeople = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase();
     return people.filter((person) => {
@@ -1000,51 +1007,48 @@ function BilletingPeopleModal({ billeting, attendees, isAdmin, savingIds, onAppr
   }, [people, officeFilter, search]);
   const title = billeting === "confirmed" ? "Confirmed attendees" : billeting === "Yes" ? "With billeting" : "Without billeting";
 
-  return <ModalFrame title={title} eyebrow="ATTENDEE LIST" onClose={onClose} className="billeting-people-modal">
+  return <ModalFrame title={title} eyebrow="ATTENDEE LIST" onClose={onClose} className={billeting === "confirmed" ? "billeting-people-modal confirmed-attendees-fullscreen" : "billeting-people-modal"}>
     <div className="billeting-people-content">
       {isAdmin && billeting === "Yes" && <p className="billeting-approval-note">Only attendees who opted in and requested billeting can be approved for automated room assignment.</p>}
-      <div className="billeting-people-controls">
-        <label className="field"><span>Search people</span><div className="billeting-search-wrap"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or office" autoFocus /></div></label>
-        <label className="field"><span>Office</span><select value={officeFilter} onChange={(event) => setOfficeFilter(event.target.value)}><option value="">All offices</option>{offices.map((office) => <option key={office} value={office}>{office}</option>)}</select></label>
-      </div>
-      <div className="billeting-people-count" aria-live="polite">{filteredPeople.length} {filteredPeople.length === 1 ? "person" : "people"}</div>
-      {filteredPeople.length ? <ul className="billeting-people-list">{filteredPeople.map((person) => {
-        const canBeApproved = person.billeting === "Yes" && person.includeInRoomAssignment === true;
-        const approvalValue = canBeApproved ? person.roomAssignmentApproval === "Approved" ? "Approved" : person.roomAssignmentApproval === "Disapproved" ? "Disapproved" : "" : "Disapproved";
-        return <li key={person.id}><div className="billeting-person-copy"><strong>{person.name}</strong><span>{person.office?.trim() || "Office not listed"}</span></div><div className="billeting-person-actions"><span className={`billeting-person-sex ${person.sexAtBirth.toLowerCase()}`}>{person.sexAtBirth}</span>{isAdmin && billeting === "Yes" && <div className="billeting-approval-control"><select aria-label={`Room assignment approval for ${person.name}`} value={approvalValue} disabled={!canBeApproved || savingIds.has(person.id)} onChange={(event) => { if (event.target.value === "Approved" || event.target.value === "Disapproved") void onApprovalChange(person.id, event.target.value); }}><option value="" disabled>Select status</option><option value="Approved">Approved</option><option value="Disapproved">Disapproved</option></select>{!canBeApproved && <small>{person.includeInRoomAssignment ? "Billeting not requested" : "Not opted in"}</small>}</div>}</div></li>;
-      })}</ul> : <div className="billeting-people-empty"><UsersRound size={20} /><strong>{people.length ? "No people match these filters." : "No attendees in this group yet."}</strong></div>}
+      {billeting === "confirmed" ? <>
+        <div className="billeting-people-count" aria-live="polite">{people.length} confirmed {people.length === 1 ? "attendee" : "attendees"}</div>
+        {officeCounts.length ? <div className="confirmed-office-table-wrap"><table className="confirmed-office-table"><thead><tr><th scope="col">Office</th><th scope="col">No. of Confirmed Attendees</th></tr></thead><tbody>{officeCounts.map(([office, count]) => <tr key={office}><td>{office}</td><td>{count}</td></tr>)}</tbody><tfoot><tr><th scope="row">Total</th><td>{people.length}</td></tr></tfoot></table></div> : <div className="billeting-people-empty"><UsersRound size={20} /><strong>No confirmed attendees yet.</strong></div>}
+      </> : <>
+        <div className="billeting-people-controls">
+          <label className="field"><span>Search people</span><div className="billeting-search-wrap"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or office" autoFocus /></div></label>
+          <label className="field"><span>Office</span><select value={officeFilter} onChange={(event) => setOfficeFilter(event.target.value)}><option value="">All offices</option>{offices.map((office) => <option key={office} value={office}>{office}</option>)}</select></label>
+        </div>
+        <div className="billeting-people-count" aria-live="polite">{filteredPeople.length} {filteredPeople.length === 1 ? "person" : "people"}</div>
+        {filteredPeople.length ? <ul className="billeting-people-list">{filteredPeople.map((person) => {
+          const canBeApproved = person.billeting === "Yes" && person.includeInRoomAssignment === true;
+          const approvalValue = canBeApproved ? person.roomAssignmentApproval === "Approved" ? "Approved" : person.roomAssignmentApproval === "Disapproved" ? "Disapproved" : "" : "Disapproved";
+          return <li key={person.id}><div className="billeting-person-copy"><strong>{person.name}</strong><span>{person.office?.trim() || "Office not listed"}</span></div><div className="billeting-person-actions"><span className={`billeting-person-sex ${person.sexAtBirth.toLowerCase()}`}>{person.sexAtBirth}</span>{isAdmin && billeting === "Yes" && <div className="billeting-approval-control"><select aria-label={`Room assignment approval for ${person.name}`} value={approvalValue} disabled={!canBeApproved || savingIds.has(person.id)} onChange={(event) => { if (event.target.value === "Approved" || event.target.value === "Disapproved") void onApprovalChange(person.id, event.target.value); }}><option value="" disabled>Select status</option><option value="Approved">Approved</option><option value="Disapproved">Disapproved</option></select>{!canBeApproved && <small>{person.includeInRoomAssignment ? "Billeting not requested" : "Not opted in"}</small>}</div>}</div></li>;
+        })}</ul> : <div className="billeting-people-empty"><UsersRound size={20} /><strong>{people.length ? "No people match these filters." : "No attendees in this group yet."}</strong></div>}
+      </>}
     </div>
   </ModalFrame>;
 }
 
 function AttendanceDeclinesPeopleModal({ declines, onClose }: { declines: AttendanceDeclineRecord[]; onClose: () => void }) {
   const [search, setSearch] = useState("");
-  const [officeFilter, setOfficeFilter] = useState("");
   const people = useMemo(() => [...declines].sort((a, b) => a.name.localeCompare(b.name)), [declines]);
-  const offices = useMemo(() => [...new Set(people.map((person) => person.office?.trim() || "Office not listed"))].sort((a, b) => a.localeCompare(b)), [people]);
   const filteredPeople = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase();
-    return people.filter((person) => {
-      const office = person.office?.trim() || "Office not listed";
-      const matchesOffice = !officeFilter || office === officeFilter;
-      const matchesSearch = !normalizedSearch || `${person.name} ${office} ${person.purpose}`.toLocaleLowerCase().includes(normalizedSearch);
-      return matchesOffice && matchesSearch;
-    });
-  }, [officeFilter, people, search]);
+    return people.filter((person) => !normalizedSearch || `${person.name} ${person.purpose}`.toLocaleLowerCase().includes(normalizedSearch));
+  }, [people, search]);
 
   return <ModalFrame title="Can&apos;t Attend" eyebrow="ATTENDEE LIST" onClose={onClose} className="billeting-people-modal">
     <div className="billeting-people-content">
       <div className="billeting-people-controls">
-        <label className="field"><span>Search people</span><div className="billeting-search-wrap"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, office, or reason" autoFocus /></div></label>
-        <label className="field"><span>Office</span><select value={officeFilter} onChange={(event) => setOfficeFilter(event.target.value)}><option value="">All offices</option>{offices.map((office) => <option key={office} value={office}>{office}</option>)}</select></label>
+        <label className="field"><span>Search responses</span><div className="billeting-search-wrap"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or reason" autoFocus /></div></label>
       </div>
       <div className="billeting-people-count" aria-live="polite">{filteredPeople.length} {filteredPeople.length === 1 ? "person" : "people"}</div>
-      {filteredPeople.length ? <ul className="billeting-people-list">{filteredPeople.map((person) => <li key={person.id}><div className="billeting-person-copy"><strong>{person.name}</strong><span>{person.office?.trim() || "Office not listed"}</span></div><div className="billeting-person-actions"><span className="billeting-person-purpose">{person.purpose}</span></div></li>)}</ul> : <div className="billeting-people-empty"><UsersRound size={20} /><strong>{people.length ? "No people match these filters." : "No one has submitted a can't attend response yet."}</strong></div>}
+      {filteredPeople.length ? <ul className="billeting-people-list">{filteredPeople.map((person) => <li key={person.id}><div className="billeting-person-copy"><strong>{person.name}</strong></div><div className="billeting-person-actions"><span className="billeting-person-purpose">{person.purpose}</span></div></li>)}</ul> : <div className="billeting-people-empty"><UsersRound size={20} /><strong>{people.length ? "No responses match this search." : "No one has submitted a can't attend response yet."}</strong></div>}
     </div>
   </ModalFrame>;
 }
 
-function AttendanceModal({ mode, program, busy, existingAttendees, onClose, onSubmit, onDecline }: { mode: "confirm" | "decline"; program: ProgramRecord; busy: boolean; existingAttendees: AttendeeNameSummary[]; onClose: () => void; onSubmit: (values: AttendeeFormValues) => Promise<void>; onDecline: (values: AttendeeFormValues, purpose: string) => Promise<void> }) {
+function AttendanceModal({ mode, program, busy, existingAttendees, onClose, onSubmit, onDecline }: { mode: "confirm" | "decline"; program: ProgramRecord; busy: boolean; existingAttendees: AttendeeNameSummary[]; onClose: () => void; onSubmit: (values: AttendeeFormValues) => Promise<void>; onDecline: (values: AttendanceDeclineValues, purpose: string) => Promise<void> }) {
   const [values, setValues] = useState(emptyAttendee);
   const [customOffice, setCustomOffice] = useState(false);
   const [reviewing, setReviewing] = useState(false);
@@ -1074,21 +1078,31 @@ function AttendanceModal({ mode, program, busy, existingAttendees, onClose, onSu
           <Field label="Last name"><input autoComplete="family-name" value={values.lastName} onChange={(event) => setField("lastName", event.target.value)} required /></Field>
           <Field label="Suffix" optional><select value={values.suffix} onChange={(event) => setField("suffix", event.target.value)}><option value="">Select suffix</option>{suffixes.map((suffix) => <option key={suffix}>{suffix}</option>)}</select></Field>
         </div>
-        <div className="form-section-title"><span>02</span><strong>Work and personal details</strong></div>
-        <div className="form-grid form-grid-four form-grid-personal">
-          <Field label="Designation"><input value={values.designation} onChange={(event) => setField("designation", event.target.value)} required /></Field>
-          <div className="office-field"><Field label="Office">{customOffice ? <input value={values.office} onChange={(event) => setField("office", event.target.value)} placeholder="Enter your office" required /> : <select value={values.office} onChange={(event) => { if (event.target.value === OTHER_OFFICE_OPTION) { setCustomOffice(true); setField("office", ""); } else setField("office", event.target.value); }} required><option value="">Select office</option>{officeOptions.map((office) => <option key={office} value={office}>{office}</option>)}<option value={OTHER_OFFICE_OPTION}>Others</option></select>}</Field>{customOffice && <button type="button" className="office-field-reset" onClick={() => { setCustomOffice(false); setField("office", ""); }}>Choose from the list</button>}</div>
-          <Field label="Gender"><select value={values.gender} onChange={(event) => setField("gender", event.target.value as AttendeeFormValues["gender"])} required><option value="">Select gender</option><option>Male</option><option>Female</option></select></Field>
-          <Field label="LGBTQIA+"><select value={values.lgbtqia} onChange={(event) => setField("lgbtqia", event.target.value as AttendeeFormValues["lgbtqia"])} required><option value="">Select an option</option><option>No</option><option>Yes</option></select></Field>
-        </div>
-        <div className="form-grid form-grid-four">
-          <Field label="Birthdate"><input type="date" value={values.birthdate} onChange={(event) => setField("birthdate", event.target.value)} required /></Field>
-          <Field label="Indigenous People"><select value={values.indigenous} onChange={(event) => { setField("indigenous", event.target.value as AttendeeFormValues["indigenous"]); if (event.target.value !== "Yes") setField("tribe", ""); }} required><option value="">Select an option</option><option>No</option><option>Yes</option></select></Field>
-          {values.indigenous === "Yes" && <Field label="Name of Tribe"><input value={values.tribe} onChange={(event) => setField("tribe", event.target.value)} required /></Field>}
-          <Field label="PWD"><select value={values.pwd} onChange={(event) => setField("pwd", event.target.value as AttendeeFormValues["pwd"])} required><option value="">Select an option</option><option>No</option><option>Yes</option></select></Field>
-          <Field label="Solo Parent"><select value={values.soloParent} onChange={(event) => setField("soloParent", event.target.value as AttendeeFormValues["soloParent"])} required><option value="">Select an option</option><option>No</option><option>Yes</option></select></Field>
-        </div>
-        {mode === "decline" ? <div className="form-grid form-grid-purpose">
+        {mode === "confirm" ? <>
+          <div className="form-section-title"><span>02</span><strong>Work and personal details</strong></div>
+          <div className="form-grid form-grid-four form-grid-personal">
+            <Field label="Designation"><input value={values.designation} onChange={(event) => setField("designation", event.target.value)} required /></Field>
+            <div className="office-field"><Field label="Office">{customOffice ? <input value={values.office} onChange={(event) => setField("office", event.target.value)} placeholder="Enter your office" required /> : <select value={values.office} onChange={(event) => { if (event.target.value === OTHER_OFFICE_OPTION) { setCustomOffice(true); setField("office", ""); } else setField("office", event.target.value); }} required><option value="">Select office</option>{officeOptions.map((office) => <option key={office} value={office}>{office}</option>)}<option value={OTHER_OFFICE_OPTION}>Others</option></select>}</Field>{customOffice && <button type="button" className="office-field-reset" onClick={() => { setCustomOffice(false); setField("office", ""); }}>Choose from the list</button>}</div>
+            <Field label="Gender"><select value={values.gender} onChange={(event) => setField("gender", event.target.value as AttendeeFormValues["gender"])} required><option value="">Select gender</option><option>Male</option><option>Female</option></select></Field>
+            <Field label="LGBTQIA+"><select value={values.lgbtqia} onChange={(event) => setField("lgbtqia", event.target.value as AttendeeFormValues["lgbtqia"])} required><option value="">Select an option</option><option>No</option><option>Yes</option></select></Field>
+          </div>
+          <div className="form-grid form-grid-four">
+            <Field label="Birthdate"><input type="date" value={values.birthdate} onChange={(event) => setField("birthdate", event.target.value)} required /></Field>
+            <Field label="Indigenous People"><select value={values.indigenous} onChange={(event) => { setField("indigenous", event.target.value as AttendeeFormValues["indigenous"]); if (event.target.value !== "Yes") setField("tribe", ""); }} required><option value="">Select an option</option><option>No</option><option>Yes</option></select></Field>
+            {values.indigenous === "Yes" && <Field label="Name of Tribe"><input value={values.tribe} onChange={(event) => setField("tribe", event.target.value)} required /></Field>}
+            <Field label="PWD"><select value={values.pwd} onChange={(event) => setField("pwd", event.target.value as AttendeeFormValues["pwd"])} required><option value="">Select an option</option><option>No</option><option>Yes</option></select></Field>
+            <Field label="Solo Parent"><select value={values.soloParent} onChange={(event) => setField("soloParent", event.target.value as AttendeeFormValues["soloParent"])} required><option value="">Select an option</option><option>No</option><option>Yes</option></select></Field>
+          </div>
+          <div className="form-grid form-grid-four form-grid-contact">
+            <Field label="Email"><input type="email" autoComplete="email" value={values.email} onChange={(event) => setField("email", event.target.value)} required /></Field>
+            <Field label="Contact No."><input type="tel" autoComplete="tel" value={values.contactNo} onChange={(event) => setField("contactNo", event.target.value)} required /></Field>
+            <div className="attendee-allergy-field">
+              <Field label="Food Allergy"><select value={values.hasAllergy} onChange={(event) => { setField("hasAllergy", event.target.value as AttendeeFormValues["hasAllergy"]); if (event.target.value !== "Yes") setField("foodAllergy", ""); }} required><option value="">Select an option</option><option>No</option><option>Yes</option></select></Field>
+              {values.hasAllergy === "Yes" && <Field label="Specify Food Allergy"><input value={values.foodAllergy} onChange={(event) => setField("foodAllergy", event.target.value)} required /></Field>}
+            </div>
+            <Field label="Billeting"><select value={values.billeting} onChange={(event) => { setField("billeting", event.target.value as AttendeeFormValues["billeting"]); if (event.target.value !== "Yes") setField("includeInRoomAssignment", false); }} required><option value="">Select an option</option><option>Yes</option><option>No</option></select></Field>
+          </div>
+        </> : <div className="form-grid form-grid-purpose">
           <div className="purpose-field">
             {purposeOption === "Others" ? <>
               <Field label="Reason"><input autoFocus aria-describedby="attendance-purpose-hint" value={customPurpose} onChange={(event) => { setCustomPurpose(event.target.value); setPurposeError(""); }} placeholder="Enter a clear reason" minLength={5} maxLength={240} required /></Field>
@@ -1097,30 +1111,25 @@ function AttendanceModal({ mode, program, busy, existingAttendees, onClose, onSu
             </> : <Field label="Reason"><select value={purposeOption} onChange={(event) => { setPurposeOption(event.target.value); setPurposeError(""); }} required><option value="">Select a reason</option><option>Leave Form</option><option>Travel Order</option><option>Others</option></select></Field>}
             {purposeError && <p className="purpose-error" role="alert">{purposeError}</p>}
           </div>
-        </div> : <div className="form-grid form-grid-four form-grid-contact">
-          <Field label="Email"><input type="email" autoComplete="email" value={values.email} onChange={(event) => setField("email", event.target.value)} required /></Field>
-          <Field label="Contact No."><input type="tel" autoComplete="tel" value={values.contactNo} onChange={(event) => setField("contactNo", event.target.value)} required /></Field>
-          <div className="attendee-allergy-field">
-            <Field label="Food Allergy"><select value={values.hasAllergy} onChange={(event) => { setField("hasAllergy", event.target.value as AttendeeFormValues["hasAllergy"]); if (event.target.value !== "Yes") setField("foodAllergy", ""); }} required><option value="">Select an option</option><option>No</option><option>Yes</option></select></Field>
-            {values.hasAllergy === "Yes" && <Field label="Specify Food Allergy"><input value={values.foodAllergy} onChange={(event) => setField("foodAllergy", event.target.value)} required /></Field>}
-          </div>
-          <Field label="Billeting"><select value={values.billeting} onChange={(event) => { setField("billeting", event.target.value as AttendeeFormValues["billeting"]); if (event.target.value !== "Yes") setField("includeInRoomAssignment", false); }} required><option value="">Select an option</option><option>Yes</option><option>No</option></select></Field>
         </div>}
         {mode === "confirm" && <label className="room-assignment-checkbox"><input type="checkbox" checked={values.includeInRoomAssignment} disabled={values.billeting !== "Yes"} onChange={(event) => { if (event.target.checked) setRoomAssignmentConfirmOpen(true); else setField("includeInRoomAssignment", false); }} /><span><strong>Automatic Room Assignment</strong></span></label>}
         <p className="form-privacy"><CheckCircle2 size={15} /> Your details are visible to Secretariat administrators.</p>
         <div className="modal-actions"><button type="button" className="button button-quiet" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="button button-primary" disabled={busy}>{busy ? "Recording…" : <>Review details <ArrowRight size={16} /></>}</button></div>
       </form> : <div className="attendance-review">
         <div className="attendance-review-grid">
-          <div><span>NAME</span><strong>{displayName(values)}</strong></div>
-          <div><span>OFFICE</span><strong>{values.office}</strong></div>
-          <div><span>DESIGNATION</span><strong>{values.designation}</strong></div>
-          <div><span>GENDER</span><strong>{values.gender}</strong></div>
-          <div><span>LGBTQIA+</span><strong>{values.lgbtqia}</strong></div>
-          <div><span>BIRTHDATE</span><strong>{dateLabel(values.birthdate)}</strong></div>
-          <div><span>INDIGENOUS PEOPLE</span><strong>{values.indigenous}{values.indigenous === "Yes" ? ` — ${values.tribe}` : ""}</strong></div>
-          <div><span>PWD</span><strong>{values.pwd}</strong></div>
-          <div><span>SOLO PARENT</span><strong>{values.soloParent}</strong></div>
-          {mode === "decline" ? <div><span>REASON</span><strong>{purposeOption === "Others" ? customPurpose.trim() : purposeOption}</strong></div> : <>
+          {mode === "decline" ? <>
+            <div><span>NAME</span><strong>{displayName(values)}</strong></div>
+            <div><span>REASON</span><strong>{purposeOption === "Others" ? customPurpose.trim() : purposeOption}</strong></div>
+          </> : <>
+            <div><span>NAME</span><strong>{displayName(values)}</strong></div>
+            <div><span>OFFICE</span><strong>{values.office}</strong></div>
+            <div><span>DESIGNATION</span><strong>{values.designation}</strong></div>
+            <div><span>GENDER</span><strong>{values.gender}</strong></div>
+            <div><span>LGBTQIA+</span><strong>{values.lgbtqia}</strong></div>
+            <div><span>BIRTHDATE</span><strong>{dateLabel(values.birthdate)}</strong></div>
+            <div><span>INDIGENOUS PEOPLE</span><strong>{values.indigenous}{values.indigenous === "Yes" ? ` — ${values.tribe}` : ""}</strong></div>
+            <div><span>PWD</span><strong>{values.pwd}</strong></div>
+            <div><span>SOLO PARENT</span><strong>{values.soloParent}</strong></div>
             <div><span>EMAIL</span><strong>{values.email}</strong></div>
             <div><span>CONTACT NO.</span><strong>{values.contactNo}</strong></div>
             <div><span>FOOD ALLERGY</span><strong>{values.hasAllergy === "Yes" ? values.foodAllergy : "No"}</strong></div>
@@ -1155,20 +1164,15 @@ function AttendanceDeclinesModal({ program, declines, onClose }: { program: Prog
   const [search, setSearch] = useState("");
   const people = useMemo(() => [...declines]
     .sort((a, b) => a.name.localeCompare(b.name))
-    .filter((entry) => !search.trim() || `${entry.name} ${entry.office} ${entry.purpose}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())), [declines, search]);
+    .filter((entry) => !search.trim() || `${entry.name} ${entry.purpose}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())), [declines, search]);
   return <ModalFrame title="Can’t Attend responses" eyebrow={program.title} onClose={onClose} className="attendance-declines-modal">
     <div className="attendance-declines-content">
       <div className="attendance-declines-toolbar">
         <p>{declines.length} response{declines.length === 1 ? "" : "s"} for this program</p>
-        <label className="field"><span>Search responses</span><div className="billeting-search-wrap"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, office, or reason" /></div></label>
+        <label className="field"><span>Search responses</span><div className="billeting-search-wrap"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name or reason" /></div></label>
       </div>
       {people.length ? <div className="attendance-declines-list">{people.map((entry) => <article className="attendance-decline-card" key={entry.id}>
-        <div className="attendance-decline-heading"><div><strong>{entry.name}</strong><span>{entry.office} · {entry.designation}</span></div><span className="attendance-decline-purpose">{entry.purpose}</span></div>
-        <details><summary>Personal details</summary><dl>
-          <div><dt>Gender</dt><dd>{entry.gender}</dd></div><div><dt>LGBTQIA+</dt><dd>{entry.lgbtqia}</dd></div>
-          <div><dt>Birthdate</dt><dd>{dateLabel(entry.birthdate)}</dd></div><div><dt>Indigenous People</dt><dd>{entry.indigenous}{entry.indigenous === "Yes" && entry.tribe ? ` — ${entry.tribe}` : ""}</dd></div>
-          <div><dt>PWD</dt><dd>{entry.pwd}</dd></div><div><dt>Solo Parent</dt><dd>{entry.soloParent}</dd></div>
-        </dl></details>
+        <div className="attendance-decline-heading"><div><strong>{entry.name}</strong></div><span className="attendance-decline-purpose">{entry.purpose}</span></div>
       </article>)}</div> : <div className="empty-state">{declines.length ? "No responses match your search." : "No one has submitted a can't attend response for this program yet."}</div>}
     </div>
   </ModalFrame>;
@@ -1350,7 +1354,7 @@ function ProgramModal({ program, busy, onClose, onSave }: { program: ProgramReco
   function addFlow() { setFlow((current) => [...current, { id: crypto.randomUUID(), date: dateFrom, startTime: "", endTime: "", title: "", description: "", speaker: "" }]); }
   function patchFlow(index: number, key: keyof ProgramFlowItem, value: string) { setFlow((current) => current.map((entry, i) => i === index ? { ...entry, [key]: value } : entry)); }
   async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); await onSave({ title: title.trim(), description: description.trim(), theme: theme.trim(), dateFrom, dateTo, venue: venue.trim(), flow: flow.filter((entry) => entry.title.trim()).map((entry) => ({ ...entry, title: entry.title.trim() })) }, program?.id); }
-  return <ModalFrame title={program ? "Edit program" : "Create a program"} eyebrow="PROGRAM DETAILS" onClose={onClose} className="program-modal"><form className="modal-form" onSubmit={submit}><div className="form-grid form-grid-two"><Field label="Program name"><input value={title} onChange={(event) => setTitle(event.target.value)} required /></Field><Field label="Theme" optional><input value={theme} onChange={(event) => setTheme(event.target.value)} /></Field></div><Field label="Description"><textarea rows={3} value={description} onChange={(event) => setDescription(event.target.value)} /></Field><div className="form-grid form-grid-three"><Field label="Date from"><input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} required /></Field><Field label="Date to"><input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} required /></Field><Field label="Venue"><input value={venue} onChange={(event) => setVenue(event.target.value)} required /></Field></div><div className="flow-editor-list">{flow.map((entry, index) => <div className="flow-editor-card" key={entry.id}><Field label="Session title"><input value={entry.title} onChange={(event) => patchFlow(index, "title", event.target.value)} required /></Field><div className="form-grid form-grid-three"><Field label="Date"><input type="date" value={entry.date} onChange={(event) => patchFlow(index, "date", event.target.value)} /></Field><Field label="Start"><input type="time" value={entry.startTime} onChange={(event) => patchFlow(index, "startTime", event.target.value)} /></Field><Field label="End"><input type="time" value={entry.endTime} onChange={(event) => patchFlow(index, "endTime", event.target.value)} /></Field></div></div>)}</div><button type="button" className="small-add-button" onClick={addFlow}><Plus size={14} /> Add session</button><div className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={busy}>{busy ? "Saving…" : "Save program"}</button></div></form></ModalFrame>;
+  return <ModalFrame title={program ? "Edit program" : "Create a program"} eyebrow="PROGRAM DETAILS" onClose={onClose} className="program-modal"><form className="modal-form" onSubmit={submit}><div className="form-grid form-grid-two"><Field label="Program name"><input value={title} onChange={(event) => setTitle(event.target.value)} required /></Field><Field label="Theme" optional><input value={theme} onChange={(event) => setTheme(event.target.value)} /></Field></div><Field label="Description"><textarea rows={3} value={description} onChange={(event) => setDescription(event.target.value)} /></Field><div className="form-grid form-grid-three"><Field label="Date from"><input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} required /></Field><Field label="Date to"><input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} required /></Field><Field label="Venue"><input value={venue} onChange={(event) => setVenue(event.target.value)} required /></Field></div><div className="flow-editor-list">{flow.map((entry, index) => <div className="flow-editor-card" key={entry.id}><Field label="Session title"><input value={entry.title} onChange={(event) => patchFlow(index, "title", event.target.value)} required /></Field><div className="form-grid form-grid-three"><Field label="Date"><input type="date" value={entry.date} onChange={(event) => patchFlow(index, "date", event.target.value)} /></Field><Field label="Start"><input type="time" value={entry.startTime} onChange={(event) => patchFlow(index, "startTime", event.target.value)} /></Field><Field label="End"><input type="time" value={entry.endTime} onChange={(event) => patchFlow(index, "endTime", event.target.value)} /></Field></div></div>)}</div><button type="button" className="small-add-button" onClick={addFlow}><Plus size={14} /> Add session</button><div className="modal-actions"><button type="button" className="button button-quiet" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={busy}>Save program</button></div></form></ModalFrame>;
 }
 
 function ContestModal({ programs, defaultProgramId, contest, busy, onClose, onSave }: { programs: ProgramRecord[]; defaultProgramId: string; contest: ContestEntry | null; busy: boolean; onClose: () => void; onSave: (values: Omit<ContestEntry, "id" | "createdAt" | "updatedAt">, id?: string) => Promise<void> }) {
