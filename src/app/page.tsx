@@ -740,7 +740,7 @@ export default function Home() {
       return;
     }
     if (cleanPurpose.length < 5 || cleanPurpose.length > 240) {
-      notice("Enter a valid purpose between 5 and 240 characters.", "error");
+      notice("Enter a valid reason between 5 and 240 characters.", "error");
       return;
     }
 
@@ -1035,7 +1035,7 @@ function AttendanceDeclinesPeopleModal({ declines, onClose }: { declines: Attend
   return <ModalFrame title="Can&apos;t Attend" eyebrow="ATTENDEE LIST" onClose={onClose} className="billeting-people-modal">
     <div className="billeting-people-content">
       <div className="billeting-people-controls">
-        <label className="field"><span>Search people</span><div className="billeting-search-wrap"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, office, or purpose" autoFocus /></div></label>
+        <label className="field"><span>Search people</span><div className="billeting-search-wrap"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, office, or reason" autoFocus /></div></label>
         <label className="field"><span>Office</span><select value={officeFilter} onChange={(event) => setOfficeFilter(event.target.value)}><option value="">All offices</option>{offices.map((office) => <option key={office} value={office}>{office}</option>)}</select></label>
       </div>
       <div className="billeting-people-count" aria-live="polite">{filteredPeople.length} {filteredPeople.length === 1 ? "person" : "people"}</div>
@@ -1091,10 +1091,10 @@ function AttendanceModal({ mode, program, busy, existingAttendees, onClose, onSu
         {mode === "decline" ? <div className="form-grid form-grid-purpose">
           <div className="purpose-field">
             {purposeOption === "Others" ? <>
-              <Field label="Purpose"><input autoFocus aria-describedby="attendance-purpose-hint" value={customPurpose} onChange={(event) => { setCustomPurpose(event.target.value); setPurposeError(""); }} placeholder="Enter a clear reason" minLength={5} maxLength={240} required /></Field>
+              <Field label="Reason"><input autoFocus aria-describedby="attendance-purpose-hint" value={customPurpose} onChange={(event) => { setCustomPurpose(event.target.value); setPurposeError(""); }} placeholder="Enter a clear reason" minLength={5} maxLength={240} required /></Field>
               <small id="attendance-purpose-hint" className="purpose-hint">Enter a clear reason between 5 and 240 characters.</small>
-              <button type="button" className="office-field-reset" onClick={() => { setPurposeOption(""); setCustomPurpose(""); setPurposeError(""); }}>Choose a listed purpose</button>
-            </> : <Field label="Purpose"><select value={purposeOption} onChange={(event) => { setPurposeOption(event.target.value); setPurposeError(""); }} required><option value="">Select a purpose</option><option>Leave Form</option><option>Travel Order</option><option>Others</option></select></Field>}
+              <button type="button" className="office-field-reset" onClick={() => { setPurposeOption(""); setCustomPurpose(""); setPurposeError(""); }}>Choose a listed reason</button>
+            </> : <Field label="Reason"><select value={purposeOption} onChange={(event) => { setPurposeOption(event.target.value); setPurposeError(""); }} required><option value="">Select a reason</option><option>Leave Form</option><option>Travel Order</option><option>Others</option></select></Field>}
             {purposeError && <p className="purpose-error" role="alert">{purposeError}</p>}
           </div>
         </div> : <div className="form-grid form-grid-four form-grid-contact">
@@ -1120,7 +1120,7 @@ function AttendanceModal({ mode, program, busy, existingAttendees, onClose, onSu
           <div><span>INDIGENOUS PEOPLE</span><strong>{values.indigenous}{values.indigenous === "Yes" ? ` — ${values.tribe}` : ""}</strong></div>
           <div><span>PWD</span><strong>{values.pwd}</strong></div>
           <div><span>SOLO PARENT</span><strong>{values.soloParent}</strong></div>
-          {mode === "decline" ? <div><span>PURPOSE</span><strong>{purposeOption === "Others" ? customPurpose.trim() : purposeOption}</strong></div> : <>
+          {mode === "decline" ? <div><span>REASON</span><strong>{purposeOption === "Others" ? customPurpose.trim() : purposeOption}</strong></div> : <>
             <div><span>EMAIL</span><strong>{values.email}</strong></div>
             <div><span>CONTACT NO.</span><strong>{values.contactNo}</strong></div>
             <div><span>FOOD ALLERGY</span><strong>{values.hasAllergy === "Yes" ? values.foodAllergy : "No"}</strong></div>
@@ -1160,7 +1160,7 @@ function AttendanceDeclinesModal({ program, declines, onClose }: { program: Prog
     <div className="attendance-declines-content">
       <div className="attendance-declines-toolbar">
         <p>{declines.length} response{declines.length === 1 ? "" : "s"} for this program</p>
-        <label className="field"><span>Search responses</span><div className="billeting-search-wrap"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, office, or purpose" /></div></label>
+        <label className="field"><span>Search responses</span><div className="billeting-search-wrap"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, office, or reason" /></div></label>
       </div>
       {people.length ? <div className="attendance-declines-list">{people.map((entry) => <article className="attendance-decline-card" key={entry.id}>
         <div className="attendance-decline-heading"><div><strong>{entry.name}</strong><span>{entry.office} · {entry.designation}</span></div><span className="attendance-decline-purpose">{entry.purpose}</span></div>
