@@ -1197,23 +1197,25 @@ function BilletingPeopleModal({ billeting, attendees, confirmedAttendees, attend
   const [officeFilter, setOfficeFilter] = useState("");
   const [editTarget, setEditTarget] = useState<AttendeeRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AttendeeRecord | null>(null);
-  const people = useMemo(() => attendees.filter((person) => billeting === "confirmed" || person.billeting === billeting)
-    .sort((a, b) => a.name.localeCompare(b.name)), [attendees, billeting]);
+  const uniqueSummaries = useMemo(() => uniqueAttendeeSummaries(attendees), [attendees]);
+  const uniqueConfirmedAttendees = useMemo(() => uniqueAttendeeRecords(confirmedAttendees), [confirmedAttendees]);
+  const people = useMemo(() => uniqueSummaries.filter((person) => billeting === "confirmed" || person.billeting === billeting)
+    .sort((a, b) => a.name.localeCompare(b.name)), [uniqueSummaries, billeting]);
   const offices = useMemo(() => [...new Set(people.map((person) => person.office?.trim() || "Office not listed"))]
     .sort((a, b) => a.localeCompare(b)), [people]);
   const masterlistPeople = useMemo(() => isAdmin
-    ? confirmedAttendees.map((person) => ({
+    ? uniqueConfirmedAttendees.map((person) => ({
       id: person.id,
       name: displayName(person),
       position: person.position?.trim() || person.designation?.trim() || "",
       office: person.office?.trim() || "Office not listed",
     }))
-    : attendees.map((person) => ({
+    : uniqueSummaries.map((person) => ({
       id: person.id,
       name: person.name,
       position: person.position?.trim() || "",
       office: person.office?.trim() || "Office not listed",
-    })), [attendees, confirmedAttendees, isAdmin]);
+    })), [isAdmin, uniqueConfirmedAttendees, uniqueSummaries]);
   const masterlistOffices = useMemo(() => [...new Set(masterlistPeople.map((person) => person.office))]
     .sort((a, b) => a.localeCompare(b)), [masterlistPeople]);
   const officeCounts = useMemo(() => {
@@ -1264,7 +1266,7 @@ function BilletingPeopleModal({ billeting, attendees, confirmedAttendees, attend
             <div className="attendee-masterlist-table-wrap">
               <table className={`attendee-masterlist-table${isAdmin ? "" : " attendee-masterlist-table-readonly"}`}><thead><tr><th scope="col">Name</th>{isAdmin && <th scope="col">Position</th>}<th scope="col">Office</th>{isAdmin && <th scope="col" className="masterlist-actions-heading">Actions</th>}</tr></thead><tbody>
                 {filteredConfirmedAttendees.map((person) => <tr key={person.id}><td>{person.name}</td>{isAdmin && <td>{person.position || "—"}</td>}<td>{person.office}</td>{isAdmin && (() => {
-                  const attendee = confirmedAttendees.find((entry) => entry.id === person.id);
+                  const attendee = uniqueConfirmedAttendees.find((entry) => entry.id === person.id);
                   return attendee ? <td><div className="masterlist-row-actions"><button type="button" className="masterlist-icon-button" aria-label={`Edit ${person.name}`} title="Edit attendee" onClick={() => setEditTarget(attendee)}><Edit3 size={16} /></button><button type="button" className="masterlist-icon-button masterlist-delete-button" aria-label={`Delete ${person.name}`} title="Delete attendee" onClick={() => setDeleteTarget(attendee)}><Trash2 size={16} /></button></div></td> : <td />;
                 })()}</tr>)}
                 {!filteredConfirmedAttendees.length && <tr><td colSpan={isAdmin ? 4 : 2} className="masterlist-empty">{masterlistPeople.length ? "No attendees match these filters." : "No attendee details are available."}</td></tr>}
@@ -1311,7 +1313,7 @@ function AttendeeEditModal({ attendee, busy, onClose, onSave }: { attendee: Atte
 
 function AttendanceDeclinesPeopleModal({ declines, onClose }: { declines: AttendanceDeclineRecord[]; onClose: () => void }) {
   const [search, setSearch] = useState("");
-  const people = useMemo(() => [...declines].sort((a, b) => a.name.localeCompare(b.name)), [declines]);
+  const people = useMemo(() => uniqueAttendeeRecords(declines).sort((a, b) => a.name.localeCompare(b.name)), [declines]);
   const filteredPeople = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase();
     return people.filter((person) => !normalizedSearch || `${person.name} ${person.purpose}`.toLocaleLowerCase().includes(normalizedSearch));
@@ -1548,11 +1550,12 @@ function DailyAttendancePanel({ program, records, onViewAbsentees }: { program: 
 function AbsenteesModal({ program, confirmedAttendees, attendeeDetails, dailyAttendance, onClose }: { program: ProgramRecord; confirmedAttendees: AttendeeSummary[]; attendeeDetails: AttendeeRecord[]; dailyAttendance: DailyAttendanceRecord[]; onClose: () => void }) {
   const days = attendanceDays(program); const [selectedDate, setSelectedDate] = useState(days[0] ?? "");
   const activeDate = days.includes(selectedDate) ? selectedDate : days[0] ?? "";
+  const uniqueConfirmedAttendees = uniqueAttendeeSummaries(confirmedAttendees);
   const checked = new Set(dailyAttendance
     .filter((entry) => recordAttendanceDate(entry) === activeDate)
     .map((entry) => attendeeNameKey(entry.firstName, entry.lastName))
     .filter(Boolean));
-  const people = confirmedAttendees.map((summary) => {
+  const people = uniqueConfirmedAttendees.map((summary) => {
     const identity = summaryNameIdentity(summary);
     const attendee = attendeeDetails.find((entry) => entry.id === summary.id || (identity !== null
       && attendeeNameIdentitiesMatch(identity, { firstName: entry.firstName, lastName: entry.lastName })));
@@ -1576,7 +1579,7 @@ function AbsenteesModal({ program, confirmedAttendees, attendeeDetails, dailyAtt
             {!days.length && <option value="">No event dates available</option>}
           </select>
         </Field>
-        <div className="absentees-summary" aria-live="polite"><strong>{absent.length}</strong><span>absent of {confirmedAttendees.length} confirmed · {checkedInCount} checked in</span></div>
+        <div className="absentees-summary" aria-live="polite"><strong>{absent.length}</strong><span>absent of {people.length} confirmed · {checkedInCount} checked in</span></div>
       </div>
       {!days.length ? <div className="absentees-empty">No program dates are available to reconcile attendance.</div> : absent.length ? <div className="absentees-table-wrap">
         <table className="absentees-table">
