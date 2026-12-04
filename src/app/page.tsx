@@ -1152,11 +1152,12 @@ function BilletingPeopleModal({ billeting, attendees, confirmedAttendees, attend
     const normalizedSearch = search.trim().toLocaleLowerCase();
     return masterlistPeople.filter((person) => {
       const matchesOffice = !officeFilter || person.office === officeFilter;
-      const matchesSearch = !normalizedSearch || `${person.name} ${person.position} ${person.office}`.toLocaleLowerCase().includes(normalizedSearch);
+      const searchableText = isAdmin ? `${person.name} ${person.position} ${person.office}` : `${person.name} ${person.office}`;
+      const matchesSearch = !normalizedSearch || searchableText.toLocaleLowerCase().includes(normalizedSearch);
       return matchesOffice && matchesSearch;
     }).sort((a, b) => a.office.localeCompare(b.office, "en", { sensitivity: "base" })
       || a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
-  }, [masterlistPeople, officeFilter, search]);
+  }, [isAdmin, masterlistPeople, officeFilter, search]);
   const title = billeting === "confirmed" ? "Confirmed attendees" : billeting === "Yes" ? "With billeting" : "Without billeting";
 
   return <>
@@ -1172,16 +1173,16 @@ function BilletingPeopleModal({ billeting, attendees, confirmedAttendees, attend
           <section className="attendee-masterlist-panel" aria-label="Confirmed attendee masterlist">
             <div className="masterlist-heading"><div><h3>Masterlist</h3><p>{filteredConfirmedAttendees.length} of {masterlistPeople.length} attendees</p></div></div>
             <div className="masterlist-controls">
-              <label className="field"><span>Search masterlist</span><div className="billeting-search-wrap"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, position, or office" /></div></label>
+              <label className="field"><span>Search masterlist</span><div className="billeting-search-wrap"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={isAdmin ? "Name, position, or office" : "Name or office"} /></div></label>
               <label className="field"><span>Office</span><select value={officeFilter} onChange={(event) => setOfficeFilter(event.target.value)}><option value="">All offices</option>{masterlistOffices.map((office) => <option key={office} value={office}>{office}</option>)}</select></label>
             </div>
             <div className="attendee-masterlist-table-wrap">
-              <table className="attendee-masterlist-table"><thead><tr><th scope="col">Name</th><th scope="col">Position</th><th scope="col">Office</th>{isAdmin && <th scope="col" className="masterlist-actions-heading">Actions</th>}</tr></thead><tbody>
-                {filteredConfirmedAttendees.map((person) => <tr key={person.id}><td>{person.name}</td><td>{person.position || "—"}</td><td>{person.office}</td>{isAdmin && (() => {
+              <table className={`attendee-masterlist-table${isAdmin ? "" : " attendee-masterlist-table-readonly"}`}><thead><tr><th scope="col">Name</th>{isAdmin && <th scope="col">Position</th>}<th scope="col">Office</th>{isAdmin && <th scope="col" className="masterlist-actions-heading">Actions</th>}</tr></thead><tbody>
+                {filteredConfirmedAttendees.map((person) => <tr key={person.id}><td>{person.name}</td>{isAdmin && <td>{person.position || "—"}</td>}<td>{person.office}</td>{isAdmin && (() => {
                   const attendee = confirmedAttendees.find((entry) => entry.id === person.id);
                   return attendee ? <td><div className="masterlist-row-actions"><button type="button" className="masterlist-icon-button" aria-label={`Edit ${person.name}`} title="Edit attendee" onClick={() => setEditTarget(attendee)}><Edit3 size={16} /></button><button type="button" className="masterlist-icon-button masterlist-delete-button" aria-label={`Delete ${person.name}`} title="Delete attendee" onClick={() => setDeleteTarget(attendee)}><Trash2 size={16} /></button></div></td> : <td />;
                 })()}</tr>)}
-                {!filteredConfirmedAttendees.length && <tr><td colSpan={isAdmin ? 4 : 3} className="masterlist-empty">{masterlistPeople.length ? "No attendees match these filters." : "No attendee details are available."}</td></tr>}
+                {!filteredConfirmedAttendees.length && <tr><td colSpan={isAdmin ? 4 : 2} className="masterlist-empty">{masterlistPeople.length ? "No attendees match these filters." : "No attendee details are available."}</td></tr>}
               </tbody></table>
             </div>
           </section>

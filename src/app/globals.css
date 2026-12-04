@@ -895,6 +895,8 @@ body:has(.confirmed-attendees-fullscreen) { overflow: hidden; }
 .attendee-masterlist-table th:first-child { width: 28%; }
 .attendee-masterlist-table th:nth-child(2) { width: 23%; }
 .attendee-masterlist-table th:nth-child(3) { width: auto; }
+.attendee-masterlist-table-readonly th:first-child { width: 55%; }
+.attendee-masterlist-table-readonly th:nth-child(2) { width: auto; }
 .attendee-masterlist-table .masterlist-actions-heading { width: 98px; text-align: center; }
 .attendee-masterlist-table td:first-child { color: var(--plum); font-weight: 600; }
 .masterlist-row-actions { display: flex; justify-content: center; gap: 5px; }
