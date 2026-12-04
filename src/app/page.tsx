@@ -46,6 +46,26 @@ type CompletedProfileChoices = {
   pwd: "Yes" | "No";
   soloParent: "Yes" | "No";
 };
+type AttendanceSheetRow = {
+  id: string;
+  firstName: string;
+  middleName: string;
+  lastName: string;
+  suffix: string;
+  sheetName: string;
+  sexAtBirth: "Male" | "Female";
+  office: string;
+  position: string;
+  designation: string;
+  contactNo: string;
+  email: string;
+  indigenous: "Yes" | "No" | "";
+  tribe: string;
+  pwd: "Yes" | "No" | "";
+  soloParent: "Yes" | "No" | "";
+  lgbtqia: "Yes" | "No" | "";
+  birthdate: string;
+};
 
 const PASSCODE = "fod";
 const EXPECTED_CONFIRMATIONS = 252;
@@ -163,6 +183,59 @@ function attendanceSheetName(person: Pick<AttendeeFormValues, "firstName" | "mid
   const middleInitial = middleName ? `${middleName[0].toLocaleUpperCase("en")}.` : "";
   const mainName = lastName && firstName ? `${lastName}, ${firstName}` : [lastName, firstName].filter(Boolean).join(" ");
   return [mainName, middleInitial, suffix].filter(Boolean).join(" ");
+}
+
+function confirmationSheetRows(summaries: AttendeeSummary[], attendees: AttendeeRecord[]): AttendanceSheetRow[] {
+  return uniqueAttendeeSummaries(summaries).map((summary) => {
+    const identity = summaryNameIdentity(summary);
+    const attendee = attendees.find((entry) => entry.id === summary.id || (identity !== null
+      && attendeeNameIdentitiesMatch(identity, { firstName: entry.firstName, lastName: entry.lastName })));
+    const firstName = attendee?.firstName || summary.firstName?.trim() || identity?.firstName || "";
+    const lastName = attendee?.lastName || summary.lastName?.trim() || identity?.lastName || "";
+    return {
+      id: summary.id,
+      firstName,
+      middleName: attendee?.middleName ?? "",
+      lastName,
+      suffix: attendee?.suffix ?? "",
+      sheetName: attendee ? attendanceSheetName(attendee) : summary.name,
+      sexAtBirth: attendee?.sexAtBirth ?? summary.sexAtBirth,
+      office: attendee?.office?.trim() || summary.office?.trim() || "",
+      position: attendee?.position?.trim() || attendee?.designation?.trim() || summary.position?.trim() || "",
+      designation: attendee?.designation?.trim() || attendee?.position?.trim() || summary.position?.trim() || "",
+      contactNo: attendee?.contactNo ?? "",
+      email: attendee?.email ?? "",
+      indigenous: attendee?.indigenous ?? "",
+      tribe: attendee?.tribe ?? "",
+      pwd: attendee?.pwd ?? "",
+      soloParent: attendee?.soloParent ?? "",
+      lgbtqia: attendee?.lgbtqia ?? "",
+      birthdate: attendee?.birthdate ?? "",
+    };
+  });
+}
+
+function actualAttendanceSheetRows(records: DailyAttendanceRecord[]): AttendanceSheetRow[] {
+  return records.map((entry) => ({
+    id: entry.id,
+    firstName: entry.firstName,
+    middleName: entry.middleName,
+    lastName: entry.lastName,
+    suffix: entry.suffix,
+    sheetName: attendanceSheetName(entry),
+    sexAtBirth: entry.sexAtBirth,
+    office: entry.office,
+    position: entry.designation,
+    designation: entry.designation,
+    contactNo: entry.contactNo,
+    email: entry.email,
+    indigenous: entry.indigenous,
+    tribe: entry.tribe,
+    pwd: entry.pwd,
+    soloParent: entry.soloParent,
+    lgbtqia: entry.lgbtqia,
+    birthdate: entry.birthdate,
+  }));
 }
 
 function attendanceAgeGroup(birthdate: string, referenceDate: string) {
@@ -1051,8 +1124,8 @@ export default function Home() {
       </>}
 
       {mapOpen && selectedProgram?.venue && <ModalFrame title={selectedProgram.venue} eyebrow="EVENT LOCATION" onClose={() => setMapOpen(false)} className="map-modal"><div className="map-modal-frame"><iframe title={`Map showing ${selectedProgram.venue}`} src={VENUE_MAP_EMBED_URL} loading="eager" referrerPolicy="no-referrer-when-downgrade" allowFullScreen /></div><div className="map-modal-details"><a className="button button-primary" href={VENUE_DIRECTIONS_URL} target="_blank" rel="noopener noreferrer">Get Direction <ArrowRight size={16} /></a></div></ModalFrame>}
-      {attendanceSheetOpen && role === "admin" && selectedProgram && <AttendanceSheetView program={selectedProgram} attendees={selectedProgramAttendees} onClose={() => setAttendanceSheetOpen(false)} />}
-      {actualAttendanceSheetOpen && role === "admin" && selectedProgram && <AttendanceSheetView program={selectedProgram} attendees={[]} dailyAttendance={dailyAttendance.filter((entry) => entry.programId === selectedProgramId)} kind="actual" onClose={() => setActualAttendanceSheetOpen(false)} />}
+      {attendanceSheetOpen && role === "admin" && selectedProgram && <AttendanceSheetView program={selectedProgram} confirmedAttendees={uniqueSelectedSummaries} attendeeDetails={selectedProgramAttendees} onClose={() => setAttendanceSheetOpen(false)} />}
+      {actualAttendanceSheetOpen && role === "admin" && selectedProgram && <AttendanceSheetView program={selectedProgram} confirmedAttendees={[]} attendeeDetails={[]} dailyAttendance={dailyAttendance.filter((entry) => entry.programId === selectedProgramId)} kind="actual" onClose={() => setActualAttendanceSheetOpen(false)} />}
       {absenteesOpen && role === "admin" && selectedProgram && <AbsenteesModal program={selectedProgram} confirmedAttendees={uniqueSelectedSummaries} attendeeDetails={selectedProgramAttendees} dailyAttendance={dailyAttendance.filter((entry) => entry.programId === selectedProgramId)} onClose={() => setAbsenteesOpen(false)} />}
       {attendanceOpen && selectedProgram && <AttendanceModal mode="confirm" program={selectedProgram} busy={attendeeSending} existingAttendees={existingAttendanceResponses} onClose={() => !attendeeSending && setAttendanceOpen(false)} onSubmit={submitAttendance} onDecline={submitAttendanceDecline} />}
       {cantAttendOpen && selectedProgram && <AttendanceModal mode="decline" program={selectedProgram} busy={attendeeSending} existingAttendees={existingAttendanceResponses} onClose={() => !attendeeSending && setCantAttendOpen(false)} onSubmit={submitAttendance} onDecline={submitAttendanceDecline} />}
@@ -1359,7 +1432,7 @@ function Field({ label, optional, children }: { label: string; optional?: boolea
   return <label className="field"><span>{label}{optional && <small>OPTIONAL</small>}</span>{children}</label>;
 }
 
-function AttendanceSheetView({ program, attendees, dailyAttendance = [], kind = "confirmation", onClose }: { program: ProgramRecord; attendees: AttendeeRecord[]; dailyAttendance?: DailyAttendanceRecord[]; kind?: "confirmation" | "actual"; onClose: () => void }) {
+function AttendanceSheetView({ program, confirmedAttendees, attendeeDetails, dailyAttendance = [], kind = "confirmation", onClose }: { program: ProgramRecord; confirmedAttendees: AttendeeSummary[]; attendeeDetails: AttendeeRecord[]; dailyAttendance?: DailyAttendanceRecord[]; kind?: "confirmation" | "actual"; onClose: () => void }) {
   const days = attendanceDays(program);
   const [selectedDate, setSelectedDate] = useState(days[0] ?? "");
   const activeDate = days.includes(selectedDate) ? selectedDate : days[0] ?? "";
@@ -1372,8 +1445,8 @@ function AttendanceSheetView({ program, attendees, dailyAttendance = [], kind = 
   }, [onClose]);
 
   const records = kind === "actual"
-    ? dailyAttendance.filter((entry) => recordAttendanceDate(entry) === activeDate)
-    : uniqueAttendeeRecords(attendees);
+    ? actualAttendanceSheetRows(dailyAttendance.filter((entry) => recordAttendanceDate(entry) === activeDate))
+    : confirmationSheetRows(confirmedAttendees, attendeeDetails);
   const sortedRecords = [...records].sort((a, b) => a.office.localeCompare(b.office, undefined, { sensitivity: "base", numeric: true })
     || a.lastName.localeCompare(b.lastName, undefined, { sensitivity: "base" })
     || a.firstName.localeCompare(b.firstName, undefined, { sensitivity: "base" }));
@@ -1383,10 +1456,11 @@ function AttendanceSheetView({ program, attendees, dailyAttendance = [], kind = 
   const referenceDate = kind === "actual" ? activeDate : program.dateFrom;
   const columnWidths = ["3.38%", "10.18%", "8.25%", "8.68%", "1.94%", "1.94%", "6.82%", "8.25%", "2.66%", "2.65%", "3.87%", "2.94%", "4.37%", "1.87%", "4.52%", "4.73%", "3.08%", "4.73%", "4.80%", "4.88%", "5.45%"];
   const sheetTitle = kind === "actual" ? "Actual Attendance Sheet" : "Confirmation Attendance";
+  const countLabel = kind === "actual" ? `${records.length} check-ins` : `${records.length} confirmed attendees`;
   const view = <section className="attendance-sheet-view" aria-label={sheetTitle}>
     <header className="attendance-sheet-toolbar">
       <button type="button" className="attendance-sheet-back" onClick={onClose} aria-label="Close attendance sheet"><ArrowLeft size={18} /> <span>Back</span></button>
-      <div className="attendance-sheet-toolbar-title"><span>ATTENDANCE</span><h1>{sheetTitle}</h1><p>{program.title}</p></div>
+      <div className="attendance-sheet-toolbar-title"><span>ATTENDANCE</span><h1>{sheetTitle}</h1><p>{program.title} · {countLabel}</p></div>
       <div className="attendance-sheet-toolbar-actions">
         {kind === "actual" && <label className="field attendance-sheet-date"><span>Attendance date</span><select value={activeDate} onChange={(event) => setSelectedDate(event.target.value)} disabled={!days.length}>{days.length ? days.map((date) => <option key={date} value={date}>{dateLabel(date)}</option>) : <option value="">No program dates set</option>}</select></label>}
         <button type="button" className="button button-primary attendance-sheet-print-button" onClick={() => window.print()}><Printer size={16} /> Print</button>
@@ -1406,6 +1480,7 @@ function AttendanceSheetView({ program, attendees, dailyAttendance = [], kind = 
               <p><strong>Activity Title:</strong><span>{program.title}</span></p>
               <p><strong>Venue:</strong><span>{program.venue}</span></p>
               <p><strong>Date:</strong><span>{sheetDate}</span></p>
+              <p><strong>Total:</strong><span>{countLabel}</span></p>
             </div>
             <table className="attendance-sheet-table">
               <colgroup>{columnWidths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>
@@ -1440,7 +1515,7 @@ function AttendanceSheetView({ program, attendees, dailyAttendance = [], kind = 
                 const designation = entry.designation || ("position" in entry && typeof entry.position === "string" ? entry.position : "");
                 return <tr key={entry.id}>
                   <td>{pageIndex * rowsPerPage + rowIndex + 1}</td>
-                  <td className="attendance-sheet-name-cell">{attendanceSheetName(entry)}</td>
+                  <td className="attendance-sheet-name-cell">{entry.sheetName}</td>
                   <td>{entry.office}</td>
                   <td>{designation}</td>
                   <td>{isMale ? "/" : ""}</td><td>{isMale ? "" : "/"}</td>
