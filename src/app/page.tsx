@@ -1437,7 +1437,7 @@ function AttendanceSheetView({ program, attendees, dailyAttendance = [], kind = 
                 if (!entry) return <tr className="attendance-sheet-empty-row" key={`empty-${rowIndex}`}>{columnWidths.map((_, columnIndex) => <td key={columnIndex} />)}</tr>;
                 const isMale = entry.sexAtBirth === "Male";
                 const ageGroup = attendanceAgeGroup(entry.birthdate, referenceDate);
-                const designation = entry.designation || ("position" in entry ? entry.position : "");
+                const designation = entry.designation || ("position" in entry && typeof entry.position === "string" ? entry.position : "");
                 return <tr key={entry.id}>
                   <td>{pageIndex * rowsPerPage + rowIndex + 1}</td>
                   <td className="attendance-sheet-name-cell">{attendanceSheetName(entry)}</td>
