@@ -283,7 +283,6 @@ export default function Home() {
   const [programs, setPrograms] = useState<ProgramRecord[]>([]);
   const [contests, setContests] = useState<ContestEntry[]>([]);
   const [summaries, setSummaries] = useState<AttendeeSummary[]>([]);
-  const masterlistPositionMigrationDone = useRef(false);
   const [declineSummaries, setDeclineSummaries] = useState<AttendanceDeclineSummary[]>([]);
   const [attendees, setAttendees] = useState<AttendeeRecord[]>([]);
   const [attendanceDeclines, setAttendanceDeclines] = useState<AttendanceDeclineRecord[]>([]);
@@ -418,7 +417,7 @@ export default function Home() {
   }, [role, notice]);
 
   useEffect(() => {
-    if (role !== "admin" || masterlistPositionMigrationDone.current || !attendees.length || !summaries.length) return;
+    if (role !== "admin" || !attendees.length || !summaries.length) return;
     const positionUpdates = new Map<string, string>();
     attendees.forEach((attendee) => {
       const position = attendee.position?.trim() || attendee.designation?.trim() || "";
@@ -430,7 +429,6 @@ export default function Home() {
         })()))
         .forEach((summary) => positionUpdates.set(summary.id, position));
     });
-    masterlistPositionMigrationDone.current = true;
     if (!positionUpdates.size) return;
     void (async () => {
       const updates = [...positionUpdates.entries()];
@@ -738,7 +736,7 @@ export default function Home() {
         if (existingSummary.exists() || existingDecline.exists()) throw new Error(DUPLICATE_ATTENDANCE_ERROR);
         transaction.set(attendeeRef, { ...data, createdAt: serverTimestamp() });
         transaction.set(summaryRef, {
-          programId: selectedProgram.id, name, firstName, lastName, position: values.designation.trim(), sexAtBirth: values.gender, office: values.office.trim(),
+          programId: selectedProgram.id, name, firstName, lastName, sexAtBirth: values.gender, office: values.office.trim(),
           billeting: values.billeting, includeInRoomAssignment: values.includeInRoomAssignment,
           roomAssignmentApproval: values.includeInRoomAssignment && values.billeting === "Yes" ? "Pending" : "Disapproved",
           createdAt: serverTimestamp(),
