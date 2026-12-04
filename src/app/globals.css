@@ -95,7 +95,7 @@ button:disabled { cursor: not-allowed !important; opacity: .55; }
 .stat-top { display: flex; align-items: center; gap: 8px; }
 .stat-icon { width: 31px; height: 31px; display: grid; place-items: center; border-radius: 11px; }
 .stat-label { color: #837980; font-size: 8px; font-weight: 700; letter-spacing: .115em; }
-.stat-label-button { padding: 0; border: 0; color: inherit; background: transparent; font: inherit; letter-spacing: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.stat-label-button { display: inline-flex; align-items: center; max-width: 100%; padding: 0; appearance: none; -webkit-appearance: none; border: 0; color: inherit; background: transparent; box-shadow: none; font: inherit; letter-spacing: inherit; line-height: inherit; text-align: left; text-decoration: none; cursor: pointer; }
 .stat-label-button:hover { color: var(--plum); text-decoration: none; }
 .stat-label-button:focus-visible { outline: 2px solid var(--coral); outline-offset: 3px; border-radius: 2px; }
 .stat-sparkle { margin-left: auto; color: rgba(168,64,81,.45); font-size: 16px; }
@@ -375,7 +375,8 @@ button:disabled { cursor: not-allowed !important; opacity: .55; }
 .attendance-col-number { width: 3%; }.attendance-col-name { width: 13%; }.attendance-col-office { width: 12%; }.attendance-col-position { width: 15%; }.attendance-col-contact { width: 10%; }.attendance-col-signature { width: 7.833%; }
 .form-event-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; border-radius: 10px; color: #7C7570; background: #F3EEE9; font-size: 9px; }.form-event-line span { display: flex; align-items: center; gap: 6px; }.form-event-line span:first-child { color: var(--plum); font-weight: 600; }.form-event-line svg { color: var(--amber); }
 .form-section-title { min-height: 22px; margin: 1px 0 -5px; display: flex; align-items: center; gap: 8px; color: var(--plum); }.form-section-title > span:first-child { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 7px; color: #9d7b52; background: #f1ecdf; font-size: 8px; font-weight: 700; }.form-section-title strong { font-size: 10px; font-weight: 700; }.form-section-note { margin-left: auto; color: #9c9b87; font-size: 7px; }
-.form-grid { display: grid; gap: 10px; }.form-grid-name { grid-template-columns: 1.3fr 1.15fr 1.3fr .7fr; }.form-grid-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }.form-grid-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }.form-grid-four { grid-template-columns: .95fr .75fr .75fr 1.55fr; }
+.form-grid { display: grid; gap: 10px; }.form-grid-name { grid-template-columns: 1.3fr 1.15fr 1.3fr .7fr; }.form-grid-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }.form-grid-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }.form-grid-four { grid-template-columns: .95fr .75fr .75fr 1.55fr; }.form-grid-personal { grid-template-columns: .75fr .95fr .75fr 1.55fr; }.form-grid-contact { grid-template-columns: 1.4fr 1.4fr .9fr .9fr; }
+.attendee-allergy-field { min-width: 0; display: grid; align-content: start; gap: 8px; }
 .office-field { min-width: 0; display: grid; align-content: start; gap: 4px; }
 .office-field-reset { justify-self: start; padding: 1px 0; border: 0; color: var(--coral); background: transparent; font-size: 9px; font-weight: 600; cursor: pointer; }
 .office-field-reset:hover { text-decoration: underline; }
@@ -423,7 +424,7 @@ button:disabled { cursor: not-allowed !important; opacity: .55; }
   .table-heading { padding: 17px 14px 14px; }.table-heading h2 { font-size: 22px; }.table-heading p { font-size: 9px; }.assignment-room-toggle { min-height: 58px; padding: 10px 14px; gap: 9px; }.assignment-room-icon { width: 31px; height: 31px; }.assignment-room-people { padding: 0 14px 14px 54px; grid-template-columns: 1fr; }.privacy-note { padding: 0 12px; font-size: 8px; }.table-total { font-size: 7px; }.table-total strong { font-size: 19px; }
   .manage-heading { align-items: flex-start; flex-direction: column; gap: 12px; }.manage-heading h2 { font-size: 25px; }.manage-heading .button { width: 100%; }.program-list-card { padding: 13px; gap: 10px; }.program-list-icon { width: 33px; height: 33px; }.program-list-copy h3 { font-size: 15px; }.program-list-copy > p { font-size: 9px; line-height: 1.5; }.program-list-actions { flex-direction: column; }.soft-icon-button { width: 30px; height: 30px; }
   .room-manage-top { align-items: stretch; flex-direction: column; }.room-summary-strip { grid-template-columns: repeat(2,1fr); }.room-summary-strip > div:nth-child(2) { border-right: 0; }.room-summary-strip > div:nth-child(-n+2) { border-bottom: 1px solid #E4DED9; }.room-summary-strip > div { padding: 10px 13px; }.room-summary-strip strong { font-size: 21px; }.room-manage-heading { align-items: flex-start; }.room-manage-heading .button { min-width: 0; }.room-card-grid { grid-template-columns: 1fr; }.room-manage-card { min-height: 181px; }.assignment-footnote { align-items: flex-start; flex-wrap: wrap; padding: 11px; }.assigned-badge { margin-left: 29px; }
-  .modal-backdrop { padding: 10px; align-items: end; }.modal-card { max-height: calc(100svh - 20px); border-radius: 20px 20px 12px 12px; }.modal-header { min-height: 64px; padding: 13px 15px; }.modal-header h2 { font-size: 20px; }.modal-form { padding: 13px 15px 16px; gap: 11px; }.confirmed-attendees-content { padding: 14px 15px 16px; }.form-grid-name { grid-template-columns: 1fr 1fr; }.form-grid-three { grid-template-columns: 1fr 1fr; }.form-grid-three > :last-child:nth-child(odd) { grid-column: 1 / -1; }.form-grid-four { grid-template-columns: 1fr 1fr; }.form-section-note { display: none; }.modal-form .field { font-size: 8px; }.modal-form .field input, .modal-form .field select { min-height: 35px; padding: 7px; font-size: 9px; }.form-event-line { align-items: flex-start; flex-direction: column; gap: 5px; font-size: 8px; }.form-privacy { align-items: flex-start; font-size: 7px; }.modal-actions .button { min-height: 38px; padding: 0 10px; font-size: 9px; }.review-panel { padding: 14px 15px 16px; }.review-grid { gap: 0 10px; }.review-grid > div { padding: 9px 2px; }.review-grid strong { font-size: 9px; }.review-consent { font-size: 7px; }.flow-empty { flex-wrap: wrap; }.flow-empty button { margin-left: 25px; }.program-modal .modal-form { padding-bottom: 15px; }.room-modal .modal-form { padding: 15px; }.confirm-dialog-copy { padding: 15px 15px 12px; }.confirm-dialog .modal-actions { padding: 0 15px 16px; }
+  .modal-backdrop { padding: 10px; align-items: end; }.modal-card { max-height: calc(100svh - 20px); border-radius: 20px 20px 12px 12px; }.modal-header { min-height: 64px; padding: 13px 15px; }.modal-header h2 { font-size: 20px; }.modal-form { padding: 13px 15px 16px; gap: 11px; }.confirmed-attendees-content { padding: 14px 15px 16px; }.form-grid-name { grid-template-columns: 1fr 1fr; }.form-grid-three { grid-template-columns: 1fr 1fr; }.form-grid-three > :last-child:nth-child(odd) { grid-column: 1 / -1; }.form-grid-four, .form-grid-personal, .form-grid-contact { grid-template-columns: 1fr 1fr; }.form-section-note { display: none; }.modal-form .field { font-size: 8px; }.modal-form .field input, .modal-form .field select { min-height: 35px; padding: 7px; font-size: 9px; }.form-event-line { align-items: flex-start; flex-direction: column; gap: 5px; font-size: 8px; }.form-privacy { align-items: flex-start; font-size: 7px; }.modal-actions .button { min-height: 38px; padding: 0 10px; font-size: 9px; }.review-panel { padding: 14px 15px 16px; }.review-grid { gap: 0 10px; }.review-grid > div { padding: 9px 2px; }.review-grid strong { font-size: 9px; }.review-consent { font-size: 7px; }.flow-empty { flex-wrap: wrap; }.flow-empty button { margin-left: 25px; }.program-modal .modal-form { padding-bottom: 15px; }.room-modal .modal-form { padding: 15px; }.confirm-dialog-copy { padding: 15px 15px 12px; }.confirm-dialog .modal-actions { padding: 0 15px 16px; }
   .toast { right: 12px; bottom: 12px; width: calc(100% - 24px); }
 }
 @media (max-width: 390px) {
@@ -436,6 +437,7 @@ button:disabled { cursor: not-allowed !important; opacity: .55; }
 .app-shell small,
 .app-shell span { font-size: max(12px, .75em) !important; }
 .app-shell button { font-size: max(13px, .875em) !important; }
+.app-shell .stat-label-button { padding: 0 !important; appearance: none !important; -webkit-appearance: none !important; border: 0 !important; border-radius: 0 !important; color: inherit; background: transparent !important; box-shadow: none !important; font-size: inherit !important; }
 .app-shell label { font-size: max(13px, .875em) !important; }
 .app-shell input,
 .app-shell select,
@@ -581,9 +583,51 @@ button:disabled { cursor: not-allowed !important; opacity: .55; }
   cursor: pointer;
 }
 .location-link svg { flex: 0 0 auto; margin-top: .2em; }
+.stat-main { gap: 5px; font-variant-numeric: tabular-nums; }
+.stat-main .stat-count-total { color: #81757e; font-size: clamp(12px, 1.2vw, 16px); font-weight: 600; letter-spacing: -.02em; white-space: nowrap; }
+.stat-main .stat-unit { color: #a09993; font-size: 10px; white-space: nowrap; }
+@media (max-width: 680px) {
+  .stat-main .stat-count-total { font-size: 12px; }
+  .stat-main .stat-unit { font-size: 8px; }
+}
 .location-link span { min-width: 0; overflow-wrap: anywhere; }
 .location-link:hover { color: var(--plum-deep); text-decoration: none; }
 .location-link:focus-visible { outline: 2px solid var(--coral); outline-offset: 3px; border-radius: 3px; }
+.program-attendance-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
+.program-attendance-actions .button { min-height: 44px; white-space: nowrap; }
+.form-grid-purpose { grid-template-columns: minmax(0, 1fr); }
+.purpose-field { width: min(100%, 460px); display: grid; align-content: start; gap: 4px; }
+.purpose-hint { color: #94868f; font-size: 8px; line-height: 1.4; }
+.purpose-error { margin: 0; color: #a94450; font-size: 9px; line-height: 1.4; }
+.attendance-declines-modal { width: min(100%, 800px); }
+.attendance-declines-content { padding: 17px 22px 21px; display: grid; gap: 12px; }
+.attendance-declines-toolbar { display: flex; align-items: end; justify-content: space-between; gap: 16px; }
+.attendance-declines-toolbar > p { margin: 0 0 10px; color: #8d828a; font-size: 10px; }
+.attendance-declines-toolbar .field { width: min(100%, 330px); gap: 6px; }
+.attendance-declines-list { max-height: min(60svh, 560px); display: grid; gap: 8px; overflow: auto; }
+.attendance-decline-card { padding: 12px 14px; border: 1px solid #eee8e3; border-radius: 12px; background: rgba(248,244,241,.8); }
+.attendance-decline-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.attendance-decline-heading > div { min-width: 0; display: grid; gap: 4px; }
+.attendance-decline-heading strong { overflow-wrap: anywhere; color: var(--plum); font-size: 11px; }
+.attendance-decline-heading > div > span { overflow-wrap: anywhere; color: #92868e; font-size: 9px; }
+.attendance-decline-purpose { max-width: 48%; padding: 6px 9px; border-radius: 8px; color: #765667; background: #f1e9ef; font-size: 9px; line-height: 1.4; overflow-wrap: anywhere; }
+.attendance-decline-card details { margin-top: 9px; border-top: 1px solid #ebe5e1; color: #80747d; }
+.attendance-decline-card summary { padding-top: 8px; font-size: 9px; font-weight: 650; cursor: pointer; }
+.attendance-decline-card dl { margin: 8px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; }
+.attendance-decline-card dl > div { min-width: 0; display: grid; gap: 3px; }
+.attendance-decline-card dt { color: #9a8d95; font-size: 8px; }
+.attendance-decline-card dd { margin: 0; color: #594956; font-size: 9px; overflow-wrap: anywhere; }
+@media (max-width: 680px) {
+  .program-attendance-actions { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .program-attendance-actions .button { min-height: 44px; padding: 7px 9px; font-size: 9px; line-height: 1.25; white-space: normal; }
+  .attendance-declines-content { padding: 14px 15px 17px; }
+  .attendance-declines-toolbar { align-items: stretch; flex-direction: column; gap: 8px; }
+  .attendance-declines-toolbar .field { width: 100%; }
+  .attendance-declines-list { max-height: 55svh; }
+  .attendance-decline-heading { flex-direction: column; }
+  .attendance-decline-purpose { max-width: 100%; }
+  .attendance-decline-card dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .map-modal { width: min(100%, 900px); }
 .map-modal-frame {
   height: min(62vh, 560px);
@@ -794,3 +838,5 @@ button:disabled { cursor: not-allowed !important; opacity: .55; }
   .billeting-people-controls { grid-template-columns: 1fr; gap: 10px; }
   .billeting-people-list { max-height: 42svh; }
 }
+
+body:has(.modal-backdrop) .topbar { visibility: hidden; pointer-events: none; }

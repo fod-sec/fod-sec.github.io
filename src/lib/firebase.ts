@@ -78,11 +78,20 @@ export type AttendeeRecord = {
   barangay: string;
   office: string;
   position: string;
+  designation: string;
+  gender: "Male" | "Female";
+  lgbtqia: "Yes" | "No";
+  birthdate: string;
+  indigenous: "Yes" | "No";
+  tribe: string;
+  pwd: "Yes" | "No";
+  soloParent: "Yes" | "No";
   contactNo: string;
   email: string;
   billeting: "Yes" | "No";
   includeInRoomAssignment?: boolean;
   roomAssignmentApproval?: "Pending" | "Approved" | "Disapproved";
+  hasAllergy: "Yes" | "No";
   foodAllergy: string;
   createdBy: string;
   createdAt?: unknown;
@@ -92,11 +101,45 @@ export type AttendeeSummary = {
   id: string;
   programId: string;
   name: string;
+  firstName?: string;
+  lastName?: string;
   sexAtBirth: "Male" | "Female";
   office?: string;
   billeting: "Yes" | "No";
   includeInRoomAssignment?: boolean;
   roomAssignmentApproval?: "Pending" | "Approved" | "Disapproved";
+  createdAt?: unknown;
+};
+
+export type AttendanceDeclineSummary = {
+  id: string;
+  programId: string;
+  name: string;
+  firstName: string;
+  lastName: string;
+  createdAt?: unknown;
+};
+
+export type AttendanceDeclineRecord = {
+  id: string;
+  programId: string;
+  name: string;
+  firstName: string;
+  middleName: string;
+  lastName: string;
+  suffix: string;
+  sexAtBirth: "Male" | "Female";
+  gender: "Male" | "Female";
+  lgbtqia: "Yes" | "No";
+  designation: string;
+  birthdate: string;
+  indigenous: "Yes" | "No";
+  tribe: string;
+  pwd: "Yes" | "No";
+  soloParent: "Yes" | "No";
+  office: string;
+  purpose: string;
+  createdBy: string;
   createdAt?: unknown;
 };
 
@@ -107,12 +150,19 @@ export type DailyAttendanceRecord = {
   middleName: string;
   lastName: string;
   suffix: string;
+  sexAtBirth: "Male" | "Female";
+  gender: "Male" | "Female";
+  lgbtqia: "Yes" | "No";
+  designation: string;
+  birthdate: string;
+  indigenous: "Yes" | "No";
+  tribe: string;
+  pwd: "Yes" | "No";
+  soloParent: "Yes" | "No";
   office: string;
-  position: string;
-  province: string;
-  municipality: string;
-  barangay: string;
+  email: string;
   contactNo: string;
+  createdBy: string;
   createdAt?: unknown;
 };
 
