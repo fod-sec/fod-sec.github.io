@@ -317,7 +317,7 @@ button:disabled { cursor: not-allowed !important; opacity: .55; }
 .contest-admin-actions { display: flex; gap: 6px; }
 .contest-admin-icon { width: 37px; height: 37px; }
 .soft-icon-button { width: 33px; height: 33px; display: grid; place-items: center; border: 1px solid #E7E2DD; border-radius: 10px; color: #83717E; background: #fbfaf4; cursor: pointer; }.soft-icon-button:hover { color: var(--plum); background: #F2EDE9; }.soft-icon-danger:hover { color: var(--coral); background: #faeeee; }
-.room-manage-top { margin-bottom: 14px; }.room-manage-top > .button { white-space: nowrap; }
+.room-manage-top { margin-bottom: 14px; display: flex; align-items: center; gap: 12px; }.room-manage-top .program-chooser { min-width: 0; flex: 1; }.room-manage-top > .button { white-space: nowrap; }
 .room-summary-strip { min-height: 70px; display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 24px; border: 1px solid #fff; border-radius: 15px; background: #F4EFEB; box-shadow: inset 2px 2px 6px rgba(221,213,206,.4), inset -2px -2px 3px #fff; }.room-summary-strip > div { padding: 12px 16px; display: grid; align-content: center; gap: 4px; border-right: 1px solid #E4DED9; }.room-summary-strip > div:last-child { border-right: 0; }.room-summary-strip span { color: #92887F; font-size: 7px; font-weight: 700; letter-spacing: .1em; }.room-summary-strip strong { color: var(--plum); font: 500 23px var(--font-serif); }.room-summary-strip .summary-alert strong { color: var(--coral); }
 .room-manage-heading { margin-bottom: 15px; }.room-manage-heading h2 { max-width: 520px; }.room-manage-heading .button { min-width: 196px; }
 .room-card-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
