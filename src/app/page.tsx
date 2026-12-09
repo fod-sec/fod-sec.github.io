@@ -12,7 +12,7 @@ import {
 import {
   ArrowLeft, ArrowRight, CalendarDays, Check, CheckCircle2, ChevronDown, Download,
   CircleHelp, ClipboardList, DoorOpen, Edit3, FilePlus2, Flower2, KeyRound,
-  LoaderCircle, LogOut, Mail, MapPin, Plus, Printer, Search, Trash2, Trophy, UsersRound,
+  LoaderCircle, LogOut, Mail, MapPin, Plus, Printer, RotateCw, Search, Trash2, Trophy, UsersRound,
   X,
 } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -66,6 +66,7 @@ type AttendanceSheetRow = {
   lgbtqia: "Yes" | "No" | "";
   birthdate: string;
 };
+type RafflePerson = { id: string; firstName: string; lastName: string; name: string };
 
 const PASSCODE = "fod";
 const EXPECTED_CONFIRMATIONS = 252;
@@ -166,6 +167,18 @@ function uniqueAttendeeRecords<T extends Pick<AttendeeRecord, "id" | "firstName"
     identities.add(key);
     return true;
   });
+}
+
+function raffleSlicePath(cx: number, cy: number, radius: number, startAngle: number, endAngle: number) {
+  if (endAngle - startAngle >= 359.999) return `M ${cx} ${cy} m 0 -${radius} a ${radius} ${radius} 0 1 1 0 ${radius * 2} a ${radius} ${radius} 0 1 1 0 -${radius * 2} Z`;
+  const point = (angle: number) => {
+    const radians = angle * Math.PI / 180;
+    return { x: cx + radius * Math.cos(radians), y: cy + radius * Math.sin(radians) };
+  };
+  const start = point(startAngle);
+  const end = point(endAngle);
+  const largeArc = endAngle - startAngle > 180 ? 1 : 0;
+  return `M ${cx} ${cy} L ${start.x} ${start.y} A ${radius} ${radius} 0 ${largeArc} 1 ${end.x} ${end.y} Z`;
 }
 
 async function attendeeDocumentId(programId: string, nameKey: string) {
@@ -1197,6 +1210,7 @@ function BilletingPeopleModal({ billeting, attendees, confirmedAttendees, attend
   const [officeFilter, setOfficeFilter] = useState("");
   const [editTarget, setEditTarget] = useState<AttendeeRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AttendeeRecord | null>(null);
+  const [raffleOpen, setRaffleOpen] = useState(false);
   const uniqueSummaries = useMemo(() => uniqueAttendeeSummaries(attendees), [attendees]);
   const uniqueConfirmedAttendees = useMemo(() => uniqueAttendeeRecords(confirmedAttendees), [confirmedAttendees]);
   const people = useMemo(() => uniqueSummaries.filter((person) => billeting === "confirmed" || person.billeting === billeting)
@@ -1207,12 +1221,16 @@ function BilletingPeopleModal({ billeting, attendees, confirmedAttendees, attend
     ? uniqueConfirmedAttendees.map((person) => ({
       id: person.id,
       name: displayName(person),
+      firstName: person.firstName.trim(),
+      lastName: person.lastName.trim(),
       position: person.position?.trim() || person.designation?.trim() || "",
       office: person.office?.trim() || "Office not listed",
     }))
     : uniqueSummaries.map((person) => ({
       id: person.id,
       name: person.name,
+      firstName: summaryNameIdentity(person)?.firstName ?? "",
+      lastName: summaryNameIdentity(person)?.lastName ?? "",
       position: person.position?.trim() || "",
       office: person.office?.trim() || "Office not listed",
     })), [isAdmin, uniqueConfirmedAttendees, uniqueSummaries]);
@@ -1248,7 +1266,7 @@ function BilletingPeopleModal({ billeting, attendees, confirmedAttendees, attend
   const title = billeting === "confirmed" ? "Confirmed attendees" : billeting === "Yes" ? "With billeting" : "Without billeting";
 
   return <>
-  <ModalFrame title={title} eyebrow="ATTENDEE LIST" onClose={onClose} closeOnEscape={!editTarget && !deleteTarget} className={billeting === "confirmed" ? "billeting-people-modal confirmed-attendees-fullscreen" : "billeting-people-modal"}>
+  <ModalFrame title={title} eyebrow="ATTENDEE LIST" onClose={onClose} closeOnEscape={!editTarget && !deleteTarget && !raffleOpen} className={billeting === "confirmed" ? "billeting-people-modal confirmed-attendees-fullscreen" : "billeting-people-modal"}>
     <div className={`billeting-people-content${billeting === "confirmed" ? " confirmed-attendees-content" : ""}`}>
       {isAdmin && billeting === "Yes" && <p className="billeting-approval-note">Only attendees who opted in and requested billeting can be approved for automated room assignment.</p>}
       {billeting === "confirmed" ? <>
@@ -1258,7 +1276,7 @@ function BilletingPeopleModal({ billeting, attendees, confirmedAttendees, attend
             {officeCounts.length ? <div className="confirmed-office-table-wrap"><table className="confirmed-office-table"><thead><tr><th scope="col">Office</th><th scope="col">No. of Confirmed Attendees</th></tr></thead><tbody>{officeCounts.map(([office, count]) => <tr key={office}><td><button className={officeFilter === office ? "office-filter-active" : ""} type="button" onClick={() => setOfficeFilter(officeFilter === office ? "" : office)}>{office}</button></td><td>{count}</td></tr>)}</tbody><tfoot><tr><th scope="row">Total</th><td>{people.length}</td></tr></tfoot></table></div> : <div className="billeting-people-empty"><UsersRound size={20} /><strong>No confirmed attendees yet.</strong></div>}
           </section>
           <section className="attendee-masterlist-panel" aria-label="Confirmed attendee masterlist">
-            <div className="masterlist-heading"><div><h3>Masterlist</h3></div></div>
+            <div className="masterlist-heading"><div><h3>Masterlist</h3></div>{isAdmin && <button type="button" className="button button-primary masterlist-raffle-button" onClick={() => setRaffleOpen(true)} disabled={!masterlistPeople.length}><RotateCw size={15} /> Raffle</button>}</div>
             <div className="masterlist-controls">
               <label className="field"><span>Search masterlist</span><div className="billeting-search-wrap"><Search size={16} aria-hidden="true" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={isAdmin ? "Name, position, or office" : "Name or office"} /></div></label>
               <label className="field"><span>Office</span><select value={officeFilter} onChange={(event) => setOfficeFilter(event.target.value)}><option value="">All offices</option>{masterlistOffices.map((office) => <option key={office} value={office}>{office}</option>)}</select></label>
@@ -1288,8 +1306,92 @@ function BilletingPeopleModal({ billeting, attendees, confirmedAttendees, attend
       </>}
     </div>
   </ModalFrame>
+  {raffleOpen && isAdmin && <RaffleModal participants={masterlistPeople} onClose={() => setRaffleOpen(false)} />}
   {editTarget && <AttendeeEditModal key={editTarget.id} attendee={editTarget} busy={attendeeMutationBusy} onClose={() => !attendeeMutationBusy && setEditTarget(null)} onSave={async (values) => { const saved = await onEditAttendee(editTarget, values); if (saved) setEditTarget(null); return saved; }} />}
   {deleteTarget && <ConfirmDialog title="Delete confirmed attendee?" copy={`Delete ${displayName(deleteTarget)} from this program? Their confirmation, actual attendance records, and room assignment will also be removed.`} confirmLabel="Delete attendee" busy={attendeeMutationBusy} className="delete-attendee-confirm" onCancel={() => !attendeeMutationBusy && setDeleteTarget(null)} onConfirm={() => { void onDeleteAttendee(deleteTarget).then((deleted) => { if (deleted) setDeleteTarget(null); }); }} />}
+  </>;
+}
+
+function RaffleModal({ participants, onClose }: { participants: RafflePerson[]; onClose: () => void }) {
+  const uniqueParticipants = useMemo(() => {
+    const seen = new Set<string>();
+    return participants.filter((person) => {
+      const key = attendeeNameKey(person.firstName, person.lastName);
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [participants]);
+  const [entries, setEntries] = useState<RafflePerson[]>(uniqueParticipants);
+  const [rotation, setRotation] = useState(0);
+  const [spinning, setSpinning] = useState(false);
+  const [winner, setWinner] = useState<RafflePerson | null>(null);
+  const rotationRef = useRef(0);
+  const pendingWinner = useRef<RafflePerson | null>(null);
+  const colors = ["#fff", "#fbf7f5", "#fffdfa", "#f8f4f1", "#fff8f5", "#fdfaf7", "#f8f6f4", "#fff"];
+  const labelNames = entries.length <= 18;
+  const center = 250;
+  const radius = 232;
+  const sliceAngle = entries.length ? 360 / entries.length : 360;
+
+  function spin() {
+    if (spinning || !entries.length) return;
+    const random = new Uint32Array(1);
+    window.crypto.getRandomValues(random);
+    const winnerIndex = random[0] % entries.length;
+    const selected = entries[winnerIndex];
+    const centerAngle = -90 + (winnerIndex + 0.5) * sliceAngle;
+    const desiredAngle = ((-90 - centerAngle) % 360 + 360) % 360;
+    const currentAngle = ((rotationRef.current % 360) + 360) % 360;
+    const alignment = (desiredAngle - currentAngle + 360) % 360;
+    const nextRotation = rotationRef.current + 360 * 6 + alignment;
+    pendingWinner.current = selected;
+    rotationRef.current = nextRotation;
+    setSpinning(true);
+    setRotation(nextRotation);
+  }
+
+  function finishSpin(event: React.TransitionEvent<SVGSVGElement>) {
+    if (event.propertyName !== "transform" || !pendingWinner.current) return;
+    const selected = pendingWinner.current;
+    pendingWinner.current = null;
+    const selectedKey = attendeeNameKey(selected.firstName, selected.lastName);
+    setEntries((current) => current.filter((person) => attendeeNameKey(person.firstName, person.lastName) !== selectedKey));
+    setSpinning(false);
+    setWinner(selected);
+  }
+
+  return <>
+    <ModalFrame title="Raffle" eyebrow="MASTERLIST DRAW" onClose={onClose} closeOnEscape={!winner} className="raffle-modal-fullscreen">
+      <div className="raffle-content">
+        <div className="raffle-wheel-column">
+          <div className="raffle-wheel-caption"><span className="eyebrow">{entries.length} {entries.length === 1 ? "NAME" : "NAMES"} REMAINING</span><p>{entries.length ? "Every spin selects one unique first and last name." : "Everyone in this raffle has won."}</p></div>
+          <div className="raffle-wheel-stage">
+            <span className="raffle-pointer" aria-hidden="true" />
+            <svg className={`raffle-wheel${spinning ? " raffle-wheel-spinning" : ""}`} viewBox="0 0 500 500" role="img" aria-label={`Raffle wheel with ${entries.length} names`} style={{ transform: `rotate(${rotation}deg)` }} onTransitionEnd={finishSpin}>
+              <circle cx={center} cy={center} r="247" fill="#fff" stroke="#e9dfdc" strokeWidth="2" />
+              {entries.map((person, index) => {
+                const startAngle = -90 + index * sliceAngle;
+                const endAngle = startAngle + sliceAngle;
+                const middleAngle = startAngle + sliceAngle / 2;
+                return <g key={`${person.id}-${attendeeNameKey(person.firstName, person.lastName)}`}>
+                  <path d={raffleSlicePath(center, center, radius, startAngle, endAngle)} fill={colors[index % colors.length]} stroke="#b05c68" strokeOpacity=".58" strokeWidth={entries.length > 80 ? 0.65 : 1.2}><title>{person.name}</title></path>
+                  {labelNames && <text className="raffle-wheel-label" x={center} y="81" textAnchor="middle" transform={`rotate(${middleAngle + 90} ${center} ${center})`}>{person.name}</text>}
+                </g>;
+              })}
+              <circle cx={center} cy={center} r="34" fill="#fff" stroke="#e8dddd" strokeWidth="2" />
+            </svg>
+            <span className="raffle-wheel-center" aria-hidden="true"><Image src="/colored-logo.png" alt="" width={34} height={34} /></span>
+          </div>
+          <button className="button button-primary raffle-spin-button" type="button" onClick={spin} disabled={spinning || !entries.length}><RotateCw size={18} className={spinning ? "raffle-spin-icon" : ""} />{spinning ? "Spinning…" : "Click to Spin"}</button>
+        </div>
+        <aside className="raffle-entries-panel" aria-label="Names remaining in the raffle">
+          <div className="raffle-entries-heading"><div><span className="eyebrow">DRAW POOL</span><h3>Names in raffle</h3></div><span className="raffle-entry-count">{entries.length}</span></div>
+          {entries.length ? <ol className="raffle-entry-list">{entries.map((person) => <li key={person.id}>{person.name}</li>)}</ol> : <div className="raffle-empty-pool"><Trophy size={22} /><strong>All names have been drawn.</strong><span>Close the raffle to reset the pool.</span></div>}
+        </aside>
+      </div>
+    </ModalFrame>
+    {winner && <ModalFrame title="Congratulations!" eyebrow="RAFFLE WINNER" onClose={() => setWinner(null)} className="raffle-winner-modal"><div className="raffle-winner-content"><span className="raffle-winner-icon"><Trophy size={27} /></span><p>The selected winner is</p><h3>{winner.name}</h3><button type="button" className="button button-primary" onClick={() => setWinner(null)}>Continue raffle <ArrowRight size={16} /></button></div></ModalFrame>}
   </>;
 }
 
